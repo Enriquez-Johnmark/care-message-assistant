@@ -20,7 +20,7 @@ pnpm -s cli add-staff --email dr.lee@clinic.example.test --name "Dr. Example Lee
 pnpm -s cli add-staff --email desk@clinic.example.test --name "Example Front Desk" --role front-desk >/dev/null
 pnpm -s cli add-staff --email admin@clinic.example.test --name "Example Administrator" --role administrator >/dev/null
 pnpm -s cli load-made-up >/dev/null
-curl -s -X DELETE http://127.0.0.1:8025/api/v1/messages >/dev/null
+curl -s -X DELETE "${MAILPIT_URL:-http://127.0.0.1:8025}/api/v1/messages" >/dev/null
 
 OWNER_ANTHROPIC_API_KEY= pnpm -s cli serve --recorded >showcase-server.log 2>&1 &
 server=$!
