@@ -1,13 +1,28 @@
 /**
- * The public live demo (M8), switched on only by `DEMO_MODE=1` (K1). Its
- * settings, and the mail rule: a demo never emails a real person, so it
- * refuses to start unless mail goes to Mailpit on this computer or a private
- * network name, or nowhere at all (K3).
+ * The public live demo (M8), switched on only by `DEMO_MODE=1` (K1).
+ *
+ * - Mail: a demo never emails a real person, so it refuses to start unless
+ *   mail goes to Mailpit on this computer or a private network name, or
+ *   nowhere at all (K3).
+ * - Reset: the app has one clinic and no clinic column, so a fresh demo is a
+ *   fresh database. `DATABASE_URL` names a home database holding only the
+ *   demo's bookkeeping; each reset creates a database beside it, migrates it,
+ *   adds the staff, takes in the made-up inbox from the FHIR server, drafted
+ *   from Claude's recorded answers, then switches to it and drops the old one
+ *   whole. No log entry is ever changed or deleted, and no trigger turned off
+ *   (K6, K7).
  */
+
+import { randomBytes } from "node:crypto"
 
 import { z } from "zod"
 
+import type { Clock } from "./clock.ts"
+import type { FhirServer } from "./fhir/client.ts"
+import { fetchAndTakeIn } from "./fetch.ts"
 import { MailpitMailer, type Mailer } from "./mail.ts"
+import type { Model } from "./model/client.ts"
+import { connect, migrate, type Db } from "./store/db.ts"
 
 export interface DemoSettings {
   /** Live model calls a day, counted by the Clock's day (UTC). */
@@ -78,3 +93,194 @@ export function demoMailer(settings: DemoSettings): Mailer {
 }
 
 const noMail: Mailer = { send: () => Promise.resolve() }
+
+/** The demo's staff, added to every fresh demo. */
+export const DEMO_STAFF = [
+  { as: "clinician", email: "dr.lee@clinic.example.test", name: "Dr. Example Lee" },
+  { as: "front-desk", email: "desk@clinic.example.test", name: "Example Front Desk" },
+  { as: "administrator", email: "admin@clinic.example.test", name: "Example Administrator" },
+] as const
+
+export type ResetReason = "start" | "visitor" | "nightly"
+
+export interface DemoDeps {
+  /** The home database: the demo's bookkeeping, and where its databases are made. */
+  homeUrl: string
+  clock: Clock
+  fhir: FhirServer
+  settings: DemoSettings
+  /** Claude with the owner's key, or `null` with no key. */
+  live: Model | null
+  /** Claude's recorded answers, which draft the made-up inbox at each reset. */
+  recorded: Model
+}
+
+export class DemoMode {
+  readonly #deps: DemoDeps
+  readonly #home: Db
+  readonly #prefix: string
+  #db: Db | undefined
+  #database = ""
+  #resetting: Promise<void> | undefined
+
+  private constructor(deps: DemoDeps, home: Db, prefix: string) {
+    this.#deps = deps
+    this.#home = home
+    this.#prefix = prefix
+  }
+
+  /** Starts on the demo database the last reset made, or a fresh one; drops
+   *  any other left behind (by a crash mid-reset, say). */
+  static async start(deps: DemoDeps): Promise<DemoMode> {
+    const homeName = decodeURIComponent(new URL(deps.homeUrl).pathname.slice(1))
+    if (!/^[a-z0-9_]{1,39}$/.test(homeName))
+      throw new Error(`the home database's name must be at most 39 of a-z, 0-9 and _: ${homeName}`)
+    const home = connect(deps.homeUrl)
+    await migrate(home)
+    const demo = new DemoMode(deps, home, `${homeName}_demo_`)
+    const last = (
+      await home.query<{ database: string }>(
+        `select r.database from demo_resets r join pg_database d on d.datname = r.database
+         order by r.id desc limit 1`,
+      )
+    ).rows[0]
+    if (last) {
+      demo.#db = open(demo.#url(last.database))
+      demo.#database = last.database
+      await migrate(demo.#db)
+    } else {
+      await demo.#resetNow("start")
+    }
+    await demo.#dropOthers()
+    return demo
+  }
+
+  /** The current demo's database. */
+  get db(): Db {
+    if (!this.#db) throw new Error("the demo has no database yet")
+    return this.#db
+  }
+
+  /** The current demo database's name. */
+  get database(): string {
+    return this.#database
+  }
+
+  /** When the last reset was, and when a visitor may ask for the next. */
+  async resets(): Promise<{ lastAt: Date | null; nextAt: Date }> {
+    const lastAt =
+      (await this.#home.query<{ at: Date }>("select at from demo_resets order by id desc limit 1")).rows[0]
+        ?.at ?? null
+    const nextAt = new Date(
+      (lastAt ?? this.#deps.clock.now()).getTime() + this.#deps.settings.cooldownMinutes * 60_000,
+    )
+    return { lastAt, nextAt }
+  }
+
+  /** A fresh demo. A visitor's is refused within the cooldown, saying when
+   *  the next is possible; one already under way counts as theirs. */
+  async reset(reason: ResetReason): Promise<{ ok: true } | { ok: false; nextAt: Date }> {
+    if (this.#resetting) {
+      await this.#resetting
+      return { ok: true }
+    }
+    if (reason === "visitor") {
+      const { lastAt, nextAt } = await this.resets()
+      if (lastAt && nextAt > this.#deps.clock.now()) return { ok: false, nextAt }
+    }
+    await this.#resetNow(reason)
+    return { ok: true }
+  }
+
+  /** Resets once each night, at the set hour (UTC), by the Clock; `true` if it did. */
+  async nightly(): Promise<boolean> {
+    const now = this.#deps.clock.now()
+    const due = new Date(now)
+    due.setUTCHours(this.#deps.settings.nightlyResetUtcHour, 0, 0, 0)
+    if (due > now) due.setUTCDate(due.getUTCDate() - 1)
+    const { lastAt } = await this.resets()
+    if (lastAt && lastAt >= due) return false
+    await this.reset("nightly")
+    return true
+  }
+
+  /** Ends the connections; with `dropDemo`, drops the demo database too (tests). */
+  async close({ dropDemo }: { dropDemo: boolean }): Promise<void> {
+    await this.#db?.end()
+    if (dropDemo && this.#database) await this.#drop(this.#database)
+    await this.#home.end()
+  }
+
+  async #resetNow(reason: ResetReason): Promise<void> {
+    const work = this.#replace(reason)
+    this.#resetting = work
+    try {
+      await work
+    } finally {
+      this.#resetting = undefined
+    }
+  }
+
+  async #replace(reason: ResetReason): Promise<void> {
+    const { clock, fhir, recorded } = this.#deps
+    const stamp = clock.now().toISOString().replace(/\D/g, "").slice(0, 14)
+    const name = `${this.#prefix}${stamp}${randomBytes(2).toString("hex")}`
+    await this.#home.query(`create database ${name}`)
+    const db = open(this.#url(name))
+    try {
+      await migrate(db)
+      for (const staff of DEMO_STAFF) {
+        await db.query("insert into staff (email, name, role) values ($1, $2, $3)", [
+          staff.email,
+          staff.name,
+          staff.as,
+        ])
+      }
+      await fetchAndTakeIn({ db, clock, model: recorded }, fhir, "demo reset")
+      await this.#home.query("insert into demo_resets (at, database, reason) values ($1, $2, $3)", [
+        clock.now(),
+        name,
+        reason,
+      ])
+    } catch (error) {
+      await db.end()
+      await this.#drop(name)
+      throw error
+    }
+    const old = { db: this.#db, database: this.#database }
+    this.#db = db
+    this.#database = name
+    if (old.db) {
+      await old.db.end()
+      await this.#drop(old.database)
+    }
+  }
+
+  async #dropOthers(): Promise<void> {
+    const others = await this.#home.query<{ datname: string }>(
+      "select datname from pg_database where left(datname, $1) = $2 and datname <> $3",
+      [this.#prefix.length, this.#prefix, this.#database],
+    )
+    for (const { datname } of others.rows) await this.#drop(datname)
+  }
+
+  async #drop(name: string): Promise<void> {
+    // Only the demo's own databases, by a name this code made.
+    if (!name.startsWith(this.#prefix) || !/^[a-z0-9_]+$/.test(name)) return
+    await this.#home.query(`drop database if exists ${name} with (force)`)
+  }
+
+  #url(database: string): string {
+    const url = new URL(this.#deps.homeUrl)
+    url.pathname = `/${database}`
+    return url.toString()
+  }
+}
+
+/** A demo database's pool. Dropping an old demo ends its connections on
+ *  purpose; an idle one ended that way must not stop the server. */
+function open(url: string): Db {
+  const db = connect(url)
+  db.on("error", () => undefined)
+  return db
+}

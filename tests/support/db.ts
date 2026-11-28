@@ -29,3 +29,6 @@ export async function freshDb(): Promise<Db> {
   })
   return db
 }
+
+/** The address of a database from `freshDb`, e.g. to make others beside it. */
+export const urlOf = (db: Db): string => db.options.connectionString ?? base
