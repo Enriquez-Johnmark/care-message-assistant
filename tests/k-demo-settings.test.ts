@@ -54,7 +54,12 @@ describe("k3 a demo never emails a real person", () => {
   })
 
   it("k3 demo mode refuses to start if mail would go anywhere else", () => {
-    for (const url of ["https://mail.example.com", "http://203.0.113.7:8025", "smtp://mailpit:25", "nonsense"]) {
+    for (const url of [
+      "https://mail.example.com",
+      "http://203.0.113.7:8025",
+      "smtp://mailpit:25",
+      "nonsense",
+    ]) {
       expect(() => demoSettings({ DEMO_MODE: "1", MAILPIT_URL: url }), url).toThrow(/mail/i)
     }
   })
