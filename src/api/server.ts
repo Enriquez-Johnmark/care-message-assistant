@@ -16,6 +16,7 @@ import { z } from "zod"
 import { clinicLog, timeline } from "../activity.ts"
 import { endSession, requestLink, sessionOf, useLink, type Session } from "../auth.ts"
 import type { Clock } from "../clock.ts"
+import type { DemoMode } from "../demo-mode.ts"
 import type { FhirServer } from "../fhir/client.ts"
 import { fetchAndTakeIn } from "../fetch.ts"
 import { changeGuidance, currentGuidance } from "../guidance.ts"
@@ -24,6 +25,7 @@ import type { Model } from "../model/client.ts"
 import { queue } from "../queue.ts"
 import { approve, contentHash, discard, edit, latestDraft, ReviewError, type Staff } from "../review.ts"
 import type { Db } from "../store/db.ts"
+import { demoRoutes } from "./demo-routes.ts"
 
 export interface App {
   db: Db
@@ -35,6 +37,8 @@ export interface App {
   baseUrl: string
   /** The built React app, if served from here. */
   webDir?: string
+  /** The live demo, in demo mode only (`DEMO_MODE=1`); without it no demo route exists (K1). */
+  demo?: DemoMode
 }
 
 const COOKIE = "cma_session"
@@ -76,6 +80,15 @@ export function server(app: App): FastifyInstance {
     return reply.code(500).send({ error: "something went wrong" })
   })
 
+  const startSession = (reply: FastifyReply, secret: string) =>
+    void reply.setCookie(COOKIE, secret, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure,
+      maxAge: 12 * 3600,
+    })
+
   const session = (request: FastifyRequest) => sessionOf(app.db, app.clock, request.cookies[COOKIE])
 
   async function staffOf(request: FastifyRequest, reply: FastifyReply): Promise<Staff | undefined> {
@@ -111,13 +124,7 @@ export function server(app: App): FastifyInstance {
     const used = await useLink(app.db, app.clock, token)
     if (!used)
       return reply.code(410).send({ error: "this link has expired or was already used; ask for a new one" })
-    void reply.setCookie(COOKIE, used.secret, {
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      maxAge: 12 * 3600,
-    })
+    startSession(reply, used.secret)
     return { who: used.session.who }
   })
   fastify.post("/api/logout", async (request, reply) => {
@@ -296,6 +303,12 @@ export function server(app: App): FastifyInstance {
       reply: r.reply === null ? null : { text: r.reply, sentAt: r.replied_at?.toISOString() ?? "" },
     }))
   })
+
+  if (app.demo)
+    demoRoutes(fastify, app, app.demo, {
+      start: startSession,
+      end: (reply) => void reply.clearCookie(COOKIE, { path: "/" }),
+    })
 
   fastify.get("/health", () => ({ ok: true }))
 

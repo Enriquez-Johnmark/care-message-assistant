@@ -162,6 +162,11 @@ export class DemoMode {
     return this.#db
   }
 
+  /** How long after one reset a visitor may ask for the next. */
+  get cooldownMinutes(): number {
+    return this.#deps.settings.cooldownMinutes
+  }
+
   /** The current demo database's name. */
   get database(): string {
     return this.#database
