@@ -83,6 +83,6 @@ Read only through an injected `Clock`; ESLint bans `Date.now()` and `new Date()`
 | M5 | Sending and the portal | A4, F1–F4 | done (2026-11-11) |
 | M6 | Measurement: Claude's recorded drafts, red-flag recall, the review report | I2, I3 | done (2026-11-11) |
 | M7 | Showcase: README, screenshots, walkthrough video, portfolio page | none | done (2026-11-11, `docs/showcase/`) |
-| M8 | The public live demo: demo accounts, trying a patient message, live Claude with a daily cap, reset | K1–K8 | in progress |
+| M8 | The public live demo: demo accounts, trying a patient message, live Claude with a daily cap, reset | K1–K8 | done (2026-11-28, `docs/evidence/m8.html`) |
 
 Each milestone ends with a code review and an evidence page.
