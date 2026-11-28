@@ -54,7 +54,7 @@ test("walkthrough", async ({ browser }, testInfo) => {
     page,
     "Before any model sees a message, code looks for red flags: chest pain, trouble breathing, stroke signs, thoughts of suicide."
   )
-  await pointAt(page, page.getByText("Urgent reply ready").first())
+  await pointAt(page, page.getByText("Urgent reply ready").filter({ visible: true }).first())
   await say(page, "Those go to the top, and never reach the model.", 3500)
   await shot(page, "desktop-1-inbox")
 
