@@ -64,6 +64,17 @@ describe("k6 reset demo", () => {
     expect(open.rowCount).toBe(30)
   })
 
+  it("k6 two visitors resetting at once make one fresh demo", async () => {
+    const { home, demo, time } = await startDemo()
+    time.advance(10 * 60_000)
+
+    const both = await Promise.all([demo.reset("visitor"), demo.reset("visitor")])
+    const resets = await home.query("select 1 from demo_resets")
+
+    expect(both).toEqual([{ ok: true }, { ok: true }])
+    expect(resets.rowCount).toBe(2)
+  })
+
   it("k6 a reset runs by itself once each night, by the Clock", async () => {
     const { demo, time } = await startDemo()
     const first = demo.database

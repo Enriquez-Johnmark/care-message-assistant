@@ -175,7 +175,7 @@ export class DemoMode {
       demo.#database = last.database
       await migrate(demo.#db)
     } else {
-      await demo.#resetNow("start")
+      await demo.reset("start")
     }
     await demo.#dropOthers()
     return demo
@@ -215,11 +215,25 @@ export class DemoMode {
       await this.#resetting
       return { ok: true }
     }
+    // Claimed before anything is awaited, so two at once make one demo.
+    const work = this.#checkAndReplace(reason)
+    this.#resetting = work.then(
+      () => undefined,
+      () => undefined,
+    )
+    try {
+      return await work
+    } finally {
+      this.#resetting = undefined
+    }
+  }
+
+  async #checkAndReplace(reason: ResetReason): Promise<{ ok: true } | { ok: false; nextAt: Date }> {
     if (reason === "visitor") {
       const { lastAt, nextAt } = await this.resets()
       if (lastAt && nextAt > this.#deps.clock.now()) return { ok: false, nextAt }
     }
-    await this.#resetNow(reason)
+    await this.#replace(reason)
     return { ok: true }
   }
 
@@ -292,16 +306,6 @@ export class DemoMode {
     await this.#db?.end()
     if (dropDemo && this.#database) await this.#drop(this.#database)
     await this.#home.end()
-  }
-
-  async #resetNow(reason: ResetReason): Promise<void> {
-    const work = this.#replace(reason)
-    this.#resetting = work
-    try {
-      await work
-    } finally {
-      this.#resetting = undefined
-    }
   }
 
   async #replace(reason: ResetReason): Promise<void> {
