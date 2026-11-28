@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { ClockIcon, MessageSquareReplyIcon } from "lucide-react"
 import { Navigate } from "react-router"
 
 import { api, ApiError } from "@/api/client"
@@ -31,38 +32,42 @@ export function PortalPage() {
           <Account who={me.data?.name} />
         </div>
       </header>
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6 md:px-8">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6 md:px-8 md:py-8">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Your messages</h1>
+          <h1 className="text-title font-semibold tracking-[-0.01em]">Your messages</h1>
           <p className="text-sm text-muted-foreground">
             A made-up patient portal for the demo. Replies appear here once your care team approves
             them.
           </p>
         </div>
         {messages.isPending ? (
-          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-48 w-full rounded-lg" />
         ) : messages.isError ? (
           <QueryError error={messages.error} />
         ) : (
           <ul className="flex flex-col gap-4">
             {messages.data.map((m) => (
-              <li key={m.id} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="font-semibold">{m.subject}</h2>
+              <li key={m.id} className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2 className="text-base font-semibold">{m.subject}</h2>
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {formatDateTime(m.sentAt)}
                   </span>
                 </div>
-                <p className="whitespace-pre-wrap">{m.text}</p>
+                <p className="text-read whitespace-pre-wrap">{m.text}</p>
                 {m.reply ? (
-                  <div className="flex flex-col gap-1 border-l-2 border-primary pl-4">
-                    <p className="text-sm font-medium">
+                  <div className="flex flex-col gap-1.5 rounded-md border border-primary/20 bg-accent px-4 py-3">
+                    <p className="flex items-center gap-2 text-sm font-medium text-primary">
+                      <MessageSquareReplyIcon aria-hidden className="size-4 shrink-0" />
                       Reply from Example Community Clinic, {formatDateTime(m.reply.sentAt)}
                     </p>
-                    <p className="whitespace-pre-wrap">{m.reply.text}</p>
+                    <p className="text-read whitespace-pre-wrap">{m.reply.text}</p>
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">Your care team has your message.</p>
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <ClockIcon aria-hidden className="size-4 shrink-0" />
+                    Your care team has your message.
+                  </p>
                 )}
               </li>
             ))}
