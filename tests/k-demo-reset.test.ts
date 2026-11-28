@@ -119,6 +119,25 @@ describe("k6 reset demo", () => {
 })
 
 describe("k7 a reset never changes the activity log", () => {
+  it("k7 a demo drops only the databases its resets made", async () => {
+    const home = await freshDb()
+    const name = `${new URL(urlOf(home)).pathname.slice(1)}_demo_kept`
+    await home.query(`create database ${name}`)
+    afterAll(() => home.query(`drop database if exists ${name} with (force)`))
+
+    const demo = await DemoMode.start({
+      homeUrl: urlOf(home),
+      clock: clock(),
+      fhir: loadedFhir(),
+      settings: settings(),
+      live: null,
+      recorded: new RecordedModel(MODEL),
+    })
+    await demo.close({ dropDemo: true })
+
+    expect(await exists(home, name)).toBe(true)
+  })
+
   it("k7 a reset starts a new database whose log refuses changes, and drops the old one whole", async () => {
     const { home, demo, time } = await startDemo()
     const old = demo.database

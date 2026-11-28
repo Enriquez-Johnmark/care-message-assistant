@@ -162,8 +162,10 @@ export class DemoMode {
    *  any other left behind (by a crash mid-reset, say). */
   static async start(deps: DemoDeps): Promise<DemoMode> {
     const homeName = decodeURIComponent(new URL(deps.homeUrl).pathname.slice(1))
-    if (!/^[a-z0-9_]{1,39}$/.test(homeName))
-      throw new Error(`the home database's name must be at most 39 of a-z, 0-9 and _: ${homeName}`)
+    if (!/^[a-z0-9_]{1,39}$/.test(homeName) || homeName.includes("_demo_"))
+      throw new Error(
+        `the home database's name must be at most 39 of a-z, 0-9 and _, without "_demo_": ${homeName}`,
+      )
     const home = connect(deps.homeUrl)
     await migrate(home)
     const demo = new DemoMode(deps, home, `${homeName}_demo_`)
@@ -345,13 +347,18 @@ export class DemoMode {
       "select datname from pg_database where left(datname, $1) = $2 and datname <> $3",
       [this.#prefix.length, this.#prefix, this.#database],
     )
-    for (const { datname } of others.rows) await this.#drop(datname)
+    for (const { datname } of others.rows) if (this.#made(datname)) await this.#drop(datname)
   }
 
   async #drop(name: string): Promise<void> {
-    // Only the demo's own databases, by a name this code made.
-    if (!name.startsWith(this.#prefix) || !/^[a-z0-9_]+$/.test(name)) return
+    if (!this.#made(name)) return
     await this.#home.query(`drop database if exists ${name} with (force)`)
+  }
+
+  /** Whether `name` is one this demo's resets make: the prefix, the time and
+   *  four hex digits, and nothing else. Only those are ever dropped. */
+  #made(name: string): boolean {
+    return name.startsWith(this.#prefix) && /^\d{14}[0-9a-f]{4}$/.test(name.slice(this.#prefix.length))
   }
 
   #url(database: string): string {
