@@ -1,6 +1,6 @@
 # Spec: Care Message Assistant
 
-The single source for spec decisions. The brief is `brief.md`. Status: **complete** (decided 2026-11-11 under the owner's standing approval; `docs/decisions.md`), with 37 acceptance criteria.
+The single source for spec decisions. The brief is `brief.md`. Status: **complete** (decided 2026-11-11 under the owner's standing approval; `docs/decisions.md`), with 37 acceptance criteria; the public live demo (M8, decided 2026-11-28) adds 8 more (K1–K8).
 
 ## Words
 
@@ -94,6 +94,15 @@ The clinician's own edits go through the same checks.
 - **React**, TypeScript and shadcn for the staff pages and the portal, in the clinical look of Lab Report Assistant.
 - **Postgres 17**, **HAPI FHIR** v8.4.0-1 and **Mailpit** in Docker, locally and in CI; **Vitest**; **Playwright**; **GitHub Actions**.
 
+## The public live demo
+
+Decided 2026-11-28 (`docs/decisions.md`): the app goes live at `care-messages.johnmark.tech` so a founder can try it.
+
+- **Demo mode** (`DEMO_MODE=1`, off by default). The login page shows the demo accounts (Dr. Example Lee, clinician; the front desk; the administrator; Maria Delgado, a made-up patient) with an "Enter" button each, in place of the emailed link a visitor can't receive. Every page says "Demo: made-up patients, made-up clinic." with "Reset demo".
+- **Try a patient message:** on the inbox, a visitor writes as a made-up patient, or picks an example (one with chest pain). The message is written to the FHIR server and taken in exactly as a fetched one, so the red-flag list runs in code before any model, and a routine message gets Claude's draft and the checks.
+- **Live Claude** with the owner's key, capped per day; the 30 made-up inbox messages are drafted from Claude's recorded answers, so a reset costs nothing.
+- **Reset demo:** a fresh database each time (the app has one clinic and no tenant column), with a cooldown and a nightly reset; the activity log is never changed.
+
 ## Acceptance criteria
 
 Each criterion has tests whose names start with its ID, e.g. `b1 every red flag in the set is flagged`; the evidence pack links them.
@@ -164,3 +173,14 @@ Each criterion has tests whose names start with its ID, e.g. `b1 every red flag 
 ### J. Evidence
 
 - **J1** The evidence pack links each acceptance criterion to its passing tests; CI fails if a finished milestone's criterion has none.
+
+### K. The public live demo (M8)
+
+- **K1** Demo mode is off unless `DEMO_MODE=1`: without it no demo route exists and the emailed-link login is unchanged.
+- **K2** In demo mode the login page offers each demo account (clinician, front desk, administrator and the made-up patient), entered in one click, and every page shows the demo banner with "Reset demo".
+- **K3** Demo mode refuses to start unless mail goes to Mailpit on this computer or the private network, or nowhere.
+- **K4** A message entered with "Try a patient message" goes onto the FHIR server and through the strict reader and the same intake as a fetched one: a red flag is caught in code and no model is asked; a routine message gets Claude's draft, checked, for a clinician to approve.
+- **K5** Live model calls are capped per day of the Clock (default 200); past the cap a question gets Claude's recorded answer where one exists, else the message waits for a person, and the page says why.
+- **K6** "Reset demo" gives a fresh demo with the made-up inbox taken in and drafted; another within the cooldown (default 10 minutes) is refused with the time the next is possible; and a reset runs by itself once each night, by the Clock.
+- **K7** A reset never changes or deletes an activity-log entry: it starts a new database, whose log refuses changes too, and drops the old one whole.
+- **K8** What a visitor can't receive by email is on the page: a sent reply opens that patient's portal in one click.

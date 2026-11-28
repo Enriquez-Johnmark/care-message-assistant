@@ -54,7 +54,7 @@ describe("j1 the evidence pack", () => {
       },
     )
 
-    expect(ids).toHaveLength(37)
+    expect(ids).toHaveLength(45)
     expect(evidence.filter((row) => row.milestone === "")).toEqual([])
   })
 })
