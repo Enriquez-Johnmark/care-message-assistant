@@ -39,6 +39,9 @@ export class ModelUnavailable extends ModelError {}
 
 /** Where the project's recordings are committed. */
 export const RECORDINGS = join(import.meta.dirname, "../../evalset/recorded")
+/** Claude's answers to the live demo's example messages (M8), kept apart so
+ *  the measurement's clean-up never removes them. */
+export const DEMO_RECORDINGS = join(import.meta.dirname, "../../demo/recorded")
 
 const Saved = z.strictObject({
   model: z.string(),
@@ -87,12 +90,17 @@ export class ClaudeModel implements Model {
 export class RecordedModel implements Model {
   constructor(
     readonly name: string,
-    private readonly dir = RECORDINGS,
+    /** Where to look, in order. */
+    private readonly dir: string | string[] = RECORDINGS,
   ) {}
 
   ask(question: Question): Promise<Answer> {
-    const file = join(this.dir, `${recordingKey({ ...question, model: this.name })}.json`)
-    if (!existsSync(file))
+    const key = `${recordingKey({ ...question, model: this.name })}.json`
+    const file = [this.dir]
+      .flat()
+      .map((dir) => join(dir, key))
+      .find((path) => existsSync(path))
+    if (file === undefined)
       return Promise.reject(new ModelError(`no recorded answer for this ${question.purpose} question`))
     const saved = Saved.parse(JSON.parse(readFileSync(file, "utf8")))
     return Promise.resolve({

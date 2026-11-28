@@ -4,7 +4,7 @@ import { afterAll } from "vitest"
 
 import { server } from "../../src/api/server.ts"
 import { DemoMode, demoSettings } from "../../src/demo-mode.ts"
-import { RecordedModel, type Model } from "../../src/model/client.ts"
+import { DEMO_RECORDINGS, RECORDINGS, RecordedModel, type Model } from "../../src/model/client.ts"
 import { MODEL } from "../../src/model/questions.ts"
 import { KeptMail, BASE } from "./api.ts"
 import { freshDb, urlOf } from "./db.ts"
@@ -23,7 +23,7 @@ export async function demoApi(options: { live?: Model | null; env?: Record<strin
     fhir,
     settings,
     live: options.live ?? null,
-    recorded: new RecordedModel(MODEL),
+    recorded: new RecordedModel(MODEL, [RECORDINGS, DEMO_RECORDINGS]),
   })
   afterAll(() => demo.close({ dropDemo: true }))
   const mail = new KeptMail()

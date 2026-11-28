@@ -4,4 +4,5 @@ web
 # Long Markdown tables are kept as written.
 docs
 evalset/recorded
+demo/recorded
 *.md

@@ -16,8 +16,20 @@ import { read } from "./fhir/reader.ts"
 import { fetchAndTakeIn } from "./fetch.ts"
 import { FhirServer } from "./fhir/client.ts"
 import { MailpitMailer } from "./mail.ts"
-import { ClaudeModel, RecordedModel, RecordingModel, removeUnused, type Model } from "./model/client.ts"
-import { MODEL } from "./model/questions.ts"
+import { redFlags } from "./core/red-flags.ts"
+import { TRY_EXAMPLES } from "./demo-mode.ts"
+import { patientId, triedMessageResource } from "./fhir/build.ts"
+import { DEFAULT_GUIDANCE } from "./guidance.ts"
+import {
+  ClaudeModel,
+  DEMO_RECORDINGS,
+  parseAnswer,
+  RecordedModel,
+  RecordingModel,
+  removeUnused,
+  type Model,
+} from "./model/client.ts"
+import { draftQuestion, MODEL, SortAnswer, sortQuestion } from "./model/questions.ts"
 import { writeReplies } from "./sending.ts"
 import { connect, migrate } from "./store/db.ts"
 
@@ -27,6 +39,7 @@ const USAGE = `usage: pnpm cli migrate
        pnpm cli fetch [--url URL] [--recorded]
        pnpm cli serve [--recorded]
        pnpm cli eval [--record]
+       pnpm cli record-demo-examples
        pnpm cli evidence --results FILE --commit SHA [--out FILE]`
 
 const clock = (): Clock => systemClock
@@ -149,6 +162,31 @@ async function main(argv: string[]): Promise<number> {
       const text = report(measured)
       writeFileSync("evalset/report.md", text)
       console.log(text)
+      return 0
+    }
+    case "record-demo-examples": {
+      // Claude's answers to the demo's routine examples, asked once with the
+      // owner's key, exactly as intake asks them on a fresh demo.
+      const model = new RecordingModel(new ClaudeModel(MODEL), DEMO_RECORDINGS)
+      for (const example of TRY_EXAMPLES) {
+        const patient = demoPatients().find((p) => patientId(p.id) === example.patient)
+        if (!patient) throw new Error(`no made-up patient ${example.patient}`)
+        const resource = triedMessageResource({
+          key: "try-example",
+          patientFhirId: example.patient,
+          sent: "2026-11-10T17:00:00Z",
+          subject: example.subject,
+          text: example.text,
+        })
+        const { messages, records } = read([...patientResources(patient), resource])
+        const [message, record] = [messages[0], records[0]]
+        if (!message || !record) throw new Error(`${example.label} wasn't read`)
+        if (redFlags(`${message.subject}\n${message.text}`).length > 0) continue
+        const sort = parseAnswer(SortAnswer, (await model.ask(sortQuestion(message, record.person))).text)
+        if (sort && sort.type !== "admin") await model.ask(draftQuestion(message, record, DEFAULT_GUIDANCE))
+        console.log(`${example.label}: ${JSON.stringify(sort)}`)
+      }
+      console.log(`asked Claude ${String(model.liveCalls)} time(s); the rest were recorded`)
       return 0
     }
     case "evidence": {

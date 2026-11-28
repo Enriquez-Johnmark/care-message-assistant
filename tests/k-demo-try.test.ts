@@ -117,4 +117,26 @@ describe("k4 try a patient message", () => {
     expect(second.status).toBe(429)
     expect(unknown.status).toBe(400)
   })
+
+  it("k4 the examples work with no key: one is a red flag, and Claude's answers to the others are recorded", async () => {
+    const { app } = await demoApi({ live: null })
+    const cookie = await asClinician(app)
+    const offered = (await call(app, "GET", "/api/demo/try", { cookie })).body as {
+      examples: { patient: string; subject: string; text: string }[]
+      patients: { fhirId: string; name: string }[]
+    }
+
+    const outcomes = []
+    for (const example of offered.examples) {
+      const tried = (await call(app, "POST", "/api/demo/try", { cookie, body: example })).body as Tried
+      outcomes.push([tried.outcome, tried.answeredBy, tried.draft?.passed])
+    }
+
+    expect(offered.patients).toHaveLength(20)
+    expect(outcomes).toEqual([
+      ["flagged", [], true],
+      ["drafted", ["recorded", "recorded"], true],
+      ["drafted", ["recorded", "recorded"], true],
+    ])
+  })
 })
