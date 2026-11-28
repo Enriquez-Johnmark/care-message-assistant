@@ -21,13 +21,13 @@ export function useDemo() {
   })
 }
 
-/** Enters a demo account; the whole app is then read again as that person. */
+/** Enters a demo account, then loads the app afresh as that person: nothing
+ *  read as the last one is kept, or asked for again with the new session. */
 export function useEnter() {
-  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (body: { as: DemoAccount; messageId?: string }) =>
       api<{ who: "staff" | "patient" }>("POST", "/api/demo/enter", body),
-    onSuccess: () => queryClient.removeQueries(),
+    onSuccess: ({ who }) => location.assign(who === "patient" ? "/portal" : "/"),
   })
 }
 

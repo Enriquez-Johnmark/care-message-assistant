@@ -17,6 +17,7 @@ import { formatDate, formatDateTime } from "@/lib/dates"
 import { actionLabel, checkLabel, sourceLabel, typeLabel } from "@/lib/labels"
 import { RecordLine, TracedDraft, TraceProvider } from "@/features/message/trace-view"
 import { useApprove, useDiscard, useEdit, useMessage } from "@/features/queue/queries"
+import { OpenPortal } from "@/features/demo/open-portal"
 
 /** One message: what the patient wrote beside their record, the draft and
  *  what the checks found, and the care team's actions. Every rule (who may
@@ -79,7 +80,7 @@ export function MessagePage() {
               <h2 className="text-base font-semibold">{m.subject}</h2>
               <p className="max-w-[70ch] text-read whitespace-pre-wrap">{m.text}</p>
             </section>
-            {m.reply ? <Sent reply={m.reply} /> : <Review message={m} />}
+            {m.reply ? <Sent message={m} reply={m.reply} /> : <Review message={m} />}
           </div>
           <Record facts={m.patient.facts} birthDate={m.patient.birthDate} />
         </div>
@@ -104,7 +105,13 @@ export function MessagePage() {
   )
 }
 
-function Sent({ reply }: { reply: NonNullable<MessageDetail["reply"]> }) {
+function Sent({
+  message,
+  reply,
+}: {
+  message: MessageDetail
+  reply: NonNullable<MessageDetail["reply"]>
+}) {
   return (
     <Alert variant="success" className="px-4 py-3.5">
       <CircleCheckIcon />
@@ -116,6 +123,7 @@ function Sent({ reply }: { reply: NonNullable<MessageDetail["reply"]> }) {
         <p className="mt-2 max-w-[70ch] text-read whitespace-pre-wrap text-foreground">
           {reply.text}
         </p>
+        <OpenPortal messageId={message.id} patient={message.patient.name} />
       </AlertDescription>
     </Alert>
   )

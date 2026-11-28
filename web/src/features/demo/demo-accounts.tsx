@@ -1,5 +1,4 @@
 import { ArrowRightIcon } from "lucide-react"
-import { useNavigate } from "react-router"
 
 import type { Demo, DemoAccount } from "@/api/types"
 import { SaveError } from "@/components/save-error"
@@ -19,7 +18,6 @@ const roles: Record<DemoAccount, string> = {
  *  click, in place of the emailed link a visitor can't receive. */
 export function DemoAccounts({ demo }: { demo: Demo }) {
   const enter = useEnter()
-  const navigate = useNavigate()
   return (
     <Card className="shadow-[0_16px_40px_-16px_rgb(0_0_0/0.5)] ring-0">
       <CardHeader>
@@ -42,12 +40,7 @@ export function DemoAccounts({ demo }: { demo: Demo }) {
                 variant={account.as === "clinician" ? "default" : "outline"}
                 aria-label={`Enter as ${account.name}`}
                 disabled={enter.isPending}
-                onClick={() =>
-                  enter.mutate(
-                    { as: account.as },
-                    { onSuccess: ({ who }) => navigate(who === "patient" ? "/portal" : "/") }
-                  )
-                }
+                onClick={() => enter.mutate({ as: account.as })}
               >
                 {enter.isPending && enter.variables.as === account.as ? (
                   <Spinner data-icon="inline-start" />

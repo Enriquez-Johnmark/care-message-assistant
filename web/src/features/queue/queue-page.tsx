@@ -25,6 +25,9 @@ import { typeLabel, urgencyLabel } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import { triageLanes, type Lane } from "@/features/queue/lanes"
 import { useFetch, useQueue } from "@/features/queue/queries"
+import { useDemo } from "@/features/demo/queries"
+import { TryMessage } from "@/features/demo/try-message"
+import { TryThis } from "@/features/demo/try-this"
 
 /** The care team's inbox (B3) in triage lanes: red flags first, each with
  *  the rule that caught it, then messages to look at today, then the rest,
@@ -34,6 +37,8 @@ export function QueuePage() {
   const me = useMe()
   const isAdmin = me.data?.who === "staff" && me.data.role === "administrator"
   const fetch = useFetch()
+  const demo = useDemo()
+  const inDemo = Boolean(demo.data) && me.data?.who === "staff"
 
   return (
     <>
@@ -52,6 +57,8 @@ export function QueuePage() {
           </Button>
         ) : null}
       </PageHeader>
+      {inDemo && me.data?.who === "staff" ? <TryThis role={me.data.role} /> : null}
+      {inDemo ? <TryMessage /> : null}
       {fetch.isError ? <SaveError error={fetch.error} /> : null}
       {fetch.isSuccess ? (
         <p role="status" className="text-sm text-muted-foreground">
