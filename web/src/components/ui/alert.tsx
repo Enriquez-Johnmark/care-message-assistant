@@ -3,16 +3,18 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const alertVariants = cva(
-  "group/alert relative grid w-full gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  "group/alert relative grid w-full gap-0.5 rounded-lg border px-3 py-2.5 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: "bg-card text-card-foreground",
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
-        // Something needs attention but nothing failed.
-        warning:
-          "border-warning/40 bg-warning/10 text-foreground *:data-[slot=alert-description]:text-foreground/80 *:[svg]:text-warning",
+        // A red flag: triage colour, used for urgency and nowhere else.
+        flag: "border-flag/35 bg-flag-tint text-flag-ink *:data-[slot=alert-description]:text-foreground/85 *:[svg]:text-flag",
+        // Something went through: sent, saved.
+        success:
+          "border-success/30 bg-card *:data-[slot=alert-description]:text-muted-foreground *:[svg]:text-success",
       },
     },
     defaultVariants: {

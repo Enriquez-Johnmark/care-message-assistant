@@ -1,4 +1,4 @@
-import { CircleAlertIcon, CircleCheckIcon, SirenIcon } from "lucide-react"
+import { ArrowLeftIcon, CircleAlertIcon, CircleCheckIcon, SirenIcon } from "lucide-react"
 import { useState } from "react"
 import { Link, useParams } from "react-router"
 
@@ -7,13 +7,14 @@ import { PageHeader } from "@/components/page-header"
 import { QueryError } from "@/components/query-error"
 import { SaveError } from "@/components/save-error"
 import { Section } from "@/components/section"
+import { UrgencyChip } from "@/components/urgency"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatDateTime } from "@/lib/dates"
-import { actionLabel, checkLabel, sourceLabel, typeLabel, urgencyLabel } from "@/lib/labels"
+import { actionLabel, checkLabel, sourceLabel, typeLabel } from "@/lib/labels"
 import { useApprove, useDiscard, useEdit, useMessage } from "@/features/queue/queries"
 
 /** One message: what the patient wrote beside their record, the draft and
@@ -23,20 +24,41 @@ export function MessagePage() {
   const { id = "" } = useParams()
   const message = useMessage(id)
 
-  if (message.isPending) return <Skeleton className="h-96 w-full" />
+  if (message.isPending)
+    return (
+      <div className="flex flex-col gap-4" aria-hidden>
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-7 w-72" />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Skeleton className="h-80 w-full" />
+          <Skeleton className="h-80 w-full" />
+        </div>
+      </div>
+    )
   if (message.isError) return <QueryError error={message.error} />
   const m = message.data
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:text-foreground">
-        ← Inbox
+      <Link
+        to="/"
+        className="-mb-2 inline-flex w-fit items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground"
+      >
+        <ArrowLeftIcon aria-hidden className="size-4" />
+        Inbox
       </Link>
       <PageHeader
         title={`${m.patient.name} (made up)`}
-        description={`${typeLabel(m.type)} · ${urgencyLabel(m.urgency).label} · sent ${formatDateTime(m.sentAt)}`}
+        description={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <UrgencyChip urgency={m.urgency} />
+            <span>
+              {typeLabel(m.type)} · sent {formatDateTime(m.sentAt)}
+            </span>
+          </span>
+        }
       />
       {m.redFlags.length > 0 ? (
-        <Alert variant="destructive">
+        <Alert variant="flag">
           <SirenIcon />
           <AlertTitle>Red flag: this may be an emergency</AlertTitle>
           <AlertDescription>
@@ -46,26 +68,31 @@ export function MessagePage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-        <div className="flex flex-col gap-6">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
           <section
             aria-label="The patient's message"
-            className="flex flex-col gap-2 rounded-lg border bg-card p-4"
+            className="flex flex-col gap-1.5 rounded-lg border bg-card px-4 py-3.5"
           >
-            <h2 className="font-semibold">{m.subject}</h2>
-            <p className="whitespace-pre-wrap">{m.text}</p>
+            <h2 className="text-base font-semibold">{m.subject}</h2>
+            <p className="max-w-[70ch] text-read whitespace-pre-wrap">{m.text}</p>
           </section>
           {m.reply ? <Sent reply={m.reply} /> : <Review message={m} />}
         </div>
         <Record facts={m.patient.facts} birthDate={m.patient.birthDate} />
       </div>
       <Section title="Timeline" description="Every step for this message, newest first.">
-        <ol className="flex flex-col gap-2 text-sm">
+        <ol className="flex flex-col text-sm">
           {m.timeline.map((entry, index) => (
-            <li key={`${entry.at}-${index}`} className="flex flex-wrap gap-x-3">
+            <li
+              key={`${entry.at}-${index}`}
+              className="grid gap-x-4 border-b border-dashed py-1.5 last:border-0 sm:grid-cols-[13.5rem_minmax(0,1fr)]"
+            >
               <span className="text-muted-foreground tabular-nums">{formatDateTime(entry.at)}</span>
-              <span className="font-medium">{actionLabel(entry.action)}</span>
-              <span className="text-muted-foreground">by {entry.actor}</span>
+              <span>
+                <span className="font-medium">{actionLabel(entry.action)}</span>{" "}
+                <span className="text-muted-foreground">by {entry.actor}</span>
+              </span>
             </li>
           ))}
         </ol>
@@ -76,14 +103,16 @@ export function MessagePage() {
 
 function Sent({ reply }: { reply: NonNullable<MessageDetail["reply"]> }) {
   return (
-    <Alert>
+    <Alert variant="success" className="px-4 py-3.5">
       <CircleCheckIcon />
       <AlertTitle>Sent to the patient&rsquo;s portal</AlertTitle>
       <AlertDescription>
         <p>
           Approved by {reply.approvedBy} on {formatDateTime(reply.sentAt)}.
         </p>
-        <p className="mt-2 whitespace-pre-wrap text-foreground">{reply.text}</p>
+        <p className="mt-2 max-w-[70ch] text-read whitespace-pre-wrap text-foreground">
+          {reply.text}
+        </p>
       </AlertDescription>
     </Alert>
   )
@@ -96,17 +125,16 @@ function Review({ message }: { message: MessageDetail }) {
     return <Write message={message} draft={draft} onDone={() => setEditing(false)} />
   }
   return (
-    <section
-      aria-label="The draft reply"
-      className="flex flex-col gap-3 rounded-lg border bg-card p-4"
-    >
-      <p className="text-sm text-muted-foreground">
+    <section aria-label="The draft reply" className="flex flex-col rounded-lg border bg-card">
+      <p className="border-b px-4 py-2.5 text-sm text-muted-foreground">
         <span className="font-medium text-foreground">{sourceLabel(draft.source)}</span>
         {draft.guidanceVersion !== null ? <> · guidance version {draft.guidanceVersion}</> : null} ·
         reading grade {draft.grade.toFixed(1)}
       </p>
-      <p className="whitespace-pre-wrap">{draft.text}</p>
-      <Problems draft={draft} />
+      <div className="flex flex-col gap-3 px-4 py-3.5">
+        <p className="max-w-[70ch] text-read whitespace-pre-wrap">{draft.text}</p>
+        <Problems draft={draft} />
+      </div>
       <Actions draft={draft} onEdit={() => setEditing(true)} />
     </section>
   )
@@ -115,13 +143,16 @@ function Review({ message }: { message: MessageDetail }) {
 function Problems({ draft }: { draft: Draft }) {
   if (draft.problems.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        Passed every check. The clinic adds the patient&rsquo;s name and who approved it.
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+        <span>
+          Passed every check. The clinic adds the patient&rsquo;s name and who approved it.
+        </span>
       </p>
     )
   }
   return (
-    <Alert variant="destructive" className="border-0 bg-destructive/[0.06]">
+    <Alert variant="destructive" className="border-destructive/25 bg-destructive/[0.05]">
       <CircleAlertIcon />
       <AlertTitle>This draft failed a check, so it can&rsquo;t be approved</AlertTitle>
       <AlertDescription>
@@ -143,7 +174,7 @@ function Actions({ draft, onEdit }: { draft: Draft; onEdit: () => void }) {
   const [reason, setReason] = useState("")
   const [discarding, setDiscarding] = useState(false)
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 rounded-b-lg border-t bg-muted/50 px-4 py-3">
       <div className="flex flex-wrap gap-2">
         {draft.problems.length === 0 ? (
           <Button
@@ -174,6 +205,7 @@ function Actions({ draft, onEdit }: { draft: Draft; onEdit: () => void }) {
           </label>
           <Textarea
             id="reason"
+            className="bg-card"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={2}
@@ -205,7 +237,7 @@ function Write({
   return (
     <form
       aria-label="Write the reply"
-      className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+      className="flex flex-col gap-3 rounded-lg border bg-card px-4 py-3.5"
       onSubmit={(event) => {
         event.preventDefault()
         edit.mutate({ text }, { onSuccess: onDone })
@@ -217,7 +249,13 @@ function Write({
       {!draft && message.needsPerson ? (
         <p className="text-sm text-muted-foreground">No draft: {message.needsPerson}.</p>
       ) : null}
-      <Textarea id="reply" value={text} onChange={(e) => setText(e.target.value)} rows={7} />
+      <Textarea
+        id="reply"
+        className="text-read md:text-read"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={7}
+      />
       <p className="text-sm text-muted-foreground">
         Write {"{first_name}"} where the patient&rsquo;s name goes. Your text goes through the same
         checks.
@@ -241,11 +279,16 @@ function Write({
 /** What the model could see of the patient: never who they are. */
 function Record({ facts, birthDate }: { facts: Facts; birthDate: string }) {
   return (
-    <aside aria-label="The patient's record" className="flex flex-col gap-4 text-sm">
-      <h2 className="font-semibold">Record</h2>
-      <p className="text-muted-foreground">
-        Born {formatDate(birthDate)}. The model never sees the name or birth date.
-      </p>
+    <aside
+      aria-label="The patient's record"
+      className="flex flex-col gap-4 rounded-lg border bg-card px-4 py-3.5 text-sm lg:sticky lg:top-6"
+    >
+      <div className="flex flex-col gap-1 border-b pb-3">
+        <h2 className="text-base font-semibold">Record</h2>
+        <p className="text-muted-foreground">
+          Born {formatDate(birthDate)}. The model never sees the name or birth date.
+        </p>
+      </div>
       <FactList
         title="Conditions"
         items={facts.conditions.map((c) => `${c.name}, since ${formatDate(c.since)}`)}
@@ -278,7 +321,7 @@ function Record({ facts, birthDate }: { facts: Facts; birthDate: string }) {
 function FactList({ title, items }: { title: string; items: string[] }) {
   return (
     <div className="flex flex-col gap-1">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
       {items.length === 0 ? (
         <p className="text-muted-foreground">None</p>
       ) : (

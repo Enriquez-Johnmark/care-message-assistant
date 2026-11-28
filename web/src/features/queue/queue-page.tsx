@@ -1,4 +1,4 @@
-import { ClockIcon, CloudDownloadIcon, InboxIcon, SirenIcon, type LucideIcon } from "lucide-react"
+import { CloudDownloadIcon, SirenIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import type { QueueRow } from "@/api/types"
@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header"
 import { QueryError } from "@/components/query-error"
 import { SaveError } from "@/components/save-error"
 import { Status } from "@/components/status"
+import { urgencyLook } from "@/components/urgency"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -132,23 +133,17 @@ export function QueuePage() {
   )
 }
 
-const laneLook: Record<Lane["urgency"], { icon: LucideIcon; cell: string; ink: string }> = {
-  urgent: { icon: SirenIcon, cell: "bg-flag-tint", ink: "text-flag-ink" },
-  soon: { icon: ClockIcon, cell: "bg-soon-tint", ink: "text-soon-ink" },
-  routine: { icon: InboxIcon, cell: "bg-routine-tint", ink: "text-routine-ink" },
-}
-
 /** The lane's name down its first column: a row-group header, so each row
  *  is read with its priority. */
 function LaneHeader({ lane }: { lane: Lane }) {
-  const look = laneLook[lane.urgency]
+  const look = urgencyLook[lane.urgency]
   const Icon = look.icon
   const count = lane.rows.length
   return (
     <th
       scope="rowgroup"
       rowSpan={count}
-      className={cn("border-r px-3 py-2.5 text-left align-top font-normal", look.cell)}
+      className={cn("border-r px-3 py-2.5 text-left align-top font-normal", look.tint)}
     >
       <span className={cn("flex items-center gap-1.5 font-semibold whitespace-nowrap", look.ink)}>
         <Icon aria-hidden className="size-3.5 shrink-0" />
