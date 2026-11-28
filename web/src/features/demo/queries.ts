@@ -17,7 +17,9 @@ export function useDemo() {
       }
     },
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    // Kept fresh in demo mode (the day's live calls); outside it, asked once.
+    refetchInterval: (query) => (query.state.data ? 60_000 : false),
+    refetchOnWindowFocus: (query) => query.state.data !== null,
   })
 }
 
