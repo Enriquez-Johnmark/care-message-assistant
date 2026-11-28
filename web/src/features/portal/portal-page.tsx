@@ -25,9 +25,9 @@ export function PortalPage() {
   if (me.data?.who === "staff") return <Navigate to="/" replace />
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-4 px-4 py-3 md:px-8">
-          <Logo />
+      <header className="bg-sidebar text-sidebar-foreground">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-4 py-2.5 md:px-8">
+          <Logo inverse />
           <Account who={me.data?.name} />
         </div>
       </header>
