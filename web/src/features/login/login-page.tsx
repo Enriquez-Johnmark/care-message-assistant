@@ -12,6 +12,9 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { CenteredLayout } from "@/components/centered-layout"
+import { Skeleton } from "@/components/ui/skeleton"
+import { DemoAccounts } from "@/features/demo/demo-accounts"
+import { useDemo } from "@/features/demo/queries"
 
 const schema = z.object({
   email: z.email("Enter your email address."),
@@ -21,6 +24,23 @@ type LoginRequest = z.infer<typeof schema>
 /** H1: asking for a login link, for the care team and patients alike. The answer is the same whether or not
  *  the address has an account. */
 export function LoginPage() {
+  const demo = useDemo()
+  if (demo.isPending)
+    return (
+      <CenteredLayout>
+        <Skeleton className="h-72 w-full rounded-xl" />
+      </CenteredLayout>
+    )
+  if (demo.data)
+    return (
+      <CenteredLayout>
+        <DemoAccounts demo={demo.data} />
+      </CenteredLayout>
+    )
+  return <EmailLogin />
+}
+
+function EmailLogin() {
   const form = useForm<LoginRequest>({
     resolver: zodResolver(schema),
     defaultValues: { email: "" },

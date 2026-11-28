@@ -18,3 +18,8 @@ export const guidanceKeys = {
 export const portalKeys = {
   messages: () => ["portal", "messages"] as const,
 }
+
+export const demoKeys = {
+  demo: () => ["demo"] as const,
+  tryOptions: () => ["demo", "try"] as const,
+}

@@ -1,0 +1,64 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import { api, ApiError } from "@/api/client"
+import type { Demo, DemoAccount, Tried, TriedMessage, TryOptions } from "@/api/types"
+import { demoKeys, messageKeys } from "@/app/query-keys"
+
+/** The live demo, or `null` outside demo mode (the API has no demo routes). */
+export function useDemo() {
+  return useQuery({
+    queryKey: demoKeys.demo(),
+    queryFn: async () => {
+      try {
+        return await api<Demo>("GET", "/api/demo")
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }
+    },
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
+}
+
+/** Enters a demo account; the whole app is then read again as that person. */
+export function useEnter() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { as: DemoAccount; messageId?: string }) =>
+      api<{ who: "staff" | "patient" }>("POST", "/api/demo/enter", body),
+    onSuccess: () => queryClient.removeQueries(),
+  })
+}
+
+export function useReset() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<{ ok: true }>("POST", "/api/demo/reset", {}),
+    // Everyone is logged out of the old demo: start again at the accounts.
+    onSuccess: () => location.assign("/login"),
+    // Refused within the cooldown: read when the next reset is possible.
+    onError: () => queryClient.invalidateQueries({ queryKey: demoKeys.demo() }),
+  })
+}
+
+export function useTryOptions(enabled: boolean) {
+  return useQuery({
+    queryKey: demoKeys.tryOptions(),
+    queryFn: () => api<TryOptions>("GET", "/api/demo/try"),
+    enabled,
+    staleTime: Infinity,
+  })
+}
+
+export function useTry() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (message: TriedMessage) => api<Tried>("POST", "/api/demo/try", message),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: messageKeys.all() }),
+        queryClient.invalidateQueries({ queryKey: demoKeys.demo() }),
+      ]),
+  })
+}

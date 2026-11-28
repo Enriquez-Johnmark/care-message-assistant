@@ -8,6 +8,7 @@ import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { DemoBanner } from "@/features/demo/demo-banner"
 
 type NavItem = { to: string; label: string; icon: LucideIcon }
 
@@ -31,27 +32,30 @@ export function AppShell() {
       ? [inbox, guidance, activity]
       : [inbox, guidance]
   return (
-    <div className="min-h-svh lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)]">
-      <header className="bg-sidebar text-sidebar-foreground">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-3 pt-2.5 [grid-template-areas:'logo_account'_'nav_nav'] lg:sticky lg:top-0 lg:flex lg:h-svh lg:flex-col lg:items-stretch lg:px-3 lg:pt-5 lg:pb-4">
-          <Logo inverse className="px-1 [grid-area:logo] lg:px-2" />
-          <nav aria-label="Places" className="[grid-area:nav] lg:mt-7 lg:flex-1">
-            <ul className="flex gap-1 overflow-x-auto py-2 lg:flex-col lg:gap-0.5 lg:py-0">
-              {items.map((item) => (
-                <NavItemLink key={item.to} item={item} />
-              ))}
-            </ul>
-          </nav>
-          <Account
-            who={me.data?.who === "staff" ? me.data.name : undefined}
-            rail
-            className="[grid-area:account] lg:border-t lg:border-sidebar-border lg:px-2 lg:pt-4"
-          />
-        </div>
-      </header>
-      <main className="mx-auto flex w-full max-w-[84rem] min-w-0 flex-col gap-5 px-4 py-5 md:px-6 lg:px-8 lg:py-7">
-        <Outlet />
-      </main>
+    <div className="flex min-h-svh flex-col">
+      <DemoBanner />
+      <div className="flex-1 lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)]">
+        <header className="bg-sidebar text-sidebar-foreground">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-3 pt-2.5 [grid-template-areas:'logo_account'_'nav_nav'] lg:sticky lg:top-0 lg:flex lg:h-svh lg:flex-col lg:items-stretch lg:px-3 lg:pt-5 lg:pb-4">
+            <Logo inverse className="px-1 [grid-area:logo] lg:px-2" />
+            <nav aria-label="Places" className="[grid-area:nav] lg:mt-7 lg:flex-1">
+              <ul className="flex gap-1 overflow-x-auto py-2 lg:flex-col lg:gap-0.5 lg:py-0">
+                {items.map((item) => (
+                  <NavItemLink key={item.to} item={item} />
+                ))}
+              </ul>
+            </nav>
+            <Account
+              who={me.data?.who === "staff" ? me.data.name : undefined}
+              rail
+              className="[grid-area:account] lg:border-t lg:border-sidebar-border lg:px-2 lg:pt-4"
+            />
+          </div>
+        </header>
+        <main className="mx-auto flex w-full max-w-[84rem] min-w-0 flex-col gap-5 px-4 py-5 md:px-6 lg:px-8 lg:py-7">
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }

@@ -103,3 +103,37 @@ export interface Fetched {
   messages: Record<string, number>
   refused: { resource: string; reason: string }[]
 }
+
+// The live demo (M8): only in demo mode; GET /api/demo is a 404 otherwise.
+
+export type DemoAccount = Role | "patient"
+
+export interface Demo {
+  accounts: { as: DemoAccount; name: string }[]
+  live: boolean
+  liveCallsToday: number
+  dailyModelCalls: number
+  lastResetAt: string | null
+  nextResetAt: string
+  cooldownMinutes: number
+}
+
+export interface TryOptions {
+  patients: { fhirId: string; name: string }[]
+  examples: { label: string; patient: string; subject: string; text: string }[]
+}
+
+export interface TriedMessage {
+  patient: string
+  subject: string
+  text: string
+}
+
+export interface Tried {
+  id: string
+  outcome: "flagged" | "drafted" | "template" | "needs-person" | "already-here"
+  redFlags: RedFlag[]
+  needsPerson: string | null
+  draft: { id: string; source: Draft["source"]; text: string; passed: boolean } | null
+  answeredBy: ("live" | "recorded")[]
+}

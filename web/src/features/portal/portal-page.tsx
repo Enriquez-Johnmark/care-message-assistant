@@ -11,6 +11,7 @@ import { Logo } from "@/components/logo"
 import { QueryError } from "@/components/query-error"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatDateTime } from "@/lib/dates"
+import { DemoBanner } from "@/features/demo/demo-banner"
 
 /** A4: the patient's portal, made up for the demo: only their own messages,
  *  and only replies a person approved. */
@@ -26,6 +27,7 @@ export function PortalPage() {
   if (me.data?.who === "staff") return <Navigate to="/" replace />
   return (
     <div className="flex min-h-svh flex-col">
+      <DemoBanner />
       <header className="bg-sidebar text-sidebar-foreground">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4 px-4 py-2.5 md:px-8">
           <Logo inverse />
