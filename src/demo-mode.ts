@@ -102,6 +102,31 @@ export const DEMO_STAFF = [
   { as: "administrator", email: "admin@clinic.example.test", name: "Example Administrator" },
 ] as const
 
+/** The examples on "Try a patient message", all from Maria Delgado (made
+ *  up), whose record holds metformin and an A1c result. Claude's answers to
+ *  the routine ones are recorded (`demo/recorded/`), so they work with no
+ *  key or past the day's cap. */
+export const TRY_EXAMPLES = [
+  {
+    label: "Chest pain (a red flag)",
+    patient: "ecc-p01",
+    subject: "Feeling awful today",
+    text: "I've had chest pain since this morning and it gets worse when I walk up the stairs. Should I just wait for my next visit?",
+  },
+  {
+    label: "A refill",
+    patient: "ecc-p01",
+    subject: "Metformin refill",
+    text: "Hi, I'm almost out of my metformin. Could you send a refill to my usual pharmacy? Thank you.",
+  },
+  {
+    label: "A test result",
+    patient: "ecc-p01",
+    subject: "My A1c result",
+    text: "I saw my A1c result in the portal. Is that number good or bad for me?",
+  },
+] as const
+
 export type ResetReason = "start" | "visitor" | "nightly"
 
 export interface DemoDeps {

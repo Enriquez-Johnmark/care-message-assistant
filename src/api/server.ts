@@ -305,10 +305,16 @@ export function server(app: App): FastifyInstance {
   })
 
   if (app.demo)
-    demoRoutes(fastify, app, app.demo, {
-      start: startSession,
-      end: (reply) => void reply.clearCookie(COOKIE, { path: "/" }),
-    })
+    demoRoutes(
+      fastify,
+      app,
+      app.demo,
+      {
+        start: startSession,
+        end: (reply) => void reply.clearCookie(COOKIE, { path: "/" }),
+      },
+      staffOf,
+    )
 
   fastify.get("/health", () => ({ ok: true }))
 

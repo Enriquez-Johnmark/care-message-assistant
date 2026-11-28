@@ -1,15 +1,21 @@
 /**
  * The live demo's routes (M8), registered only in demo mode (K1): the demo
  * accounts entered in one click in place of the emailed link a visitor can't
- * receive (K2), a patient's portal opened from a sent reply (K8), and
- * "Reset demo" (K6).
+ * receive (K2), a patient's portal opened from a sent reply (K8), "Try a
+ * patient message" (K4) and "Reset demo" (K6).
  */
 
-import type { FastifyInstance, FastifyReply } from "fastify"
+import { randomUUID } from "node:crypto"
+
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { z } from "zod"
 
 import { openSession, type Session } from "../auth.ts"
-import { DEMO_STAFF, type DemoMode } from "../demo-mode.ts"
+import { DEMO_STAFF, TRY_EXAMPLES, type DemoMode } from "../demo-mode.ts"
+import { fetchOneAndTakeIn } from "../fetch.ts"
+import { triedMessageResource } from "../fhir/build.ts"
+import type { Staff } from "../review.ts"
+import { latestDraft } from "../review.ts"
 import { transaction } from "../store/db.ts"
 import type { App } from "./server.ts"
 
@@ -26,6 +32,7 @@ export function demoRoutes(
   app: App,
   demo: DemoMode,
   session: { start: (reply: FastifyReply, secret: string) => void; end: (reply: FastifyReply) => void },
+  staffOf: (request: FastifyRequest, reply: FastifyReply) => Promise<Staff | undefined>,
 ): void {
   fastify.get("/api/demo", async () => {
     const patient = (
@@ -66,7 +73,77 @@ export function demoRoutes(
     session.end(reply)
     return { ok: true }
   })
+
+  fastify.get("/api/demo/try", async (request, reply) => {
+    if (!(await staffOf(request, reply))) return
+    const patients = await app.db.query<{ fhir_id: string; given: string; family: string }>(
+      "select fhir_id, given, family from patients order by family, given",
+    )
+    return {
+      patients: patients.rows.map((p) => ({ fhirId: p.fhir_id, name: `${p.given} ${p.family}` })),
+      examples: TRY_EXAMPLES,
+    }
+  })
+
+  // K4: the visitor's message is written to the FHIR server, then fetched back
+  // and taken in through the strict reader and the same intake as any other.
+  fastify.post("/api/demo/try", async (request, reply) => {
+    const who = await staffOf(request, reply)
+    if (!who) return
+    const body = Try.parse(request.body)
+    const known = await app.db.query("select 1 from patients where fhir_id = $1", [body.patient])
+    if (known.rowCount !== 1) return reply.code(400).send({ error: "choose one of the made-up patients" })
+    if (!app.fhir) return reply.code(409).send({ error: "no FHIR server is set up" })
+    if (!(await demo.takeMessage()))
+      return reply
+        .code(429)
+        .send({ error: "Today's demo limit for tried messages is reached; try again tomorrow." })
+    const key = `try-${randomUUID()}`
+    const resource = triedMessageResource({
+      key,
+      patientFhirId: body.patient,
+      sent: app.clock.now().toISOString(),
+      subject: body.subject,
+      text: body.text,
+    })
+    await app.fhir.putOne(resource)
+    const model = demo.model()
+    const fetched = await fetchOneAndTakeIn(
+      { db: app.db, clock: app.clock, model },
+      app.fhir,
+      resource.id,
+      body.patient,
+      who.email,
+    )
+    const message = (
+      await app.db.query<{
+        id: string
+        red_flags: { category: string; found: string }[]
+        needs_person: string | null
+      }>("select id, red_flags, needs_person from messages where fhir_id = $1", [resource.id])
+    ).rows[0]
+    if (!message)
+      return reply.code(422).send({ error: "the message couldn't be read back from the FHIR server" })
+    const draft = await latestDraft(app.db, message.id)
+    const outcome = Object.entries(fetched.messages).find(([, n]) => n > 0)?.[0] ?? "already-here"
+    return {
+      id: message.id,
+      outcome,
+      redFlags: message.red_flags,
+      needsPerson: message.needs_person,
+      draft: draft
+        ? { id: draft.id, source: draft.source, text: draft.text, passed: draft.problems.length === 0 }
+        : null,
+      answeredBy: model.used,
+    }
+  })
 }
+
+const Try = z.object({
+  patient: z.string().regex(/^ecc-p\d{2}$/, "a made-up patient"),
+  subject: z.string().trim().min(1).max(120),
+  text: z.string().trim().min(1).max(1000),
+})
 
 /** The person behind a demo account: a staff member by role, or the demo's
  *  patient, or the patient who wrote `messageId`. */

@@ -15,6 +15,11 @@ const MAX_PAGES = 40
 
 export class FhirError extends Error {}
 
+/** A patient's record, searched with the patient. */
+const WITH_RECORD =
+  "_revinclude=Condition:subject&_revinclude=MedicationRequest:subject" +
+  "&_revinclude=AllergyIntolerance:patient&_revinclude=Observation:subject&_revinclude=Appointment:actor"
+
 /** A FHIR server's base address, e.g. `http://127.0.0.1:8090/fhir`. */
 export class FhirServer {
   readonly base: URL
@@ -49,6 +54,18 @@ export class FhirServer {
     return resources.length
   }
 
+  /** Writes one made-up resource by its ID (the live demo's tried message).
+   *  Refused unless the server is on this computer. */
+  async putOne(resource: Resource): Promise<void> {
+    if (!isThisComputer(this.base))
+      throw new FhirError("made-up data is only loaded into a server on this computer")
+    await this.request(`${resource.resourceType}/${encodeURIComponent(resource.id)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/fhir+json" },
+      body: JSON.stringify(resource),
+    })
+  }
+
   /** Creates `resource` only if none with `identifier` (`system|value`) exists:
    *  writing the same reply twice makes one. */
   async createOnce(resource: Omit<Resource, "id">, identifier: string): Promise<void> {
@@ -63,12 +80,18 @@ export class FhirServer {
    *  patients' messages. */
   async fetchClinic(): Promise<unknown[]> {
     const tag = `_tag=${encodeURIComponent(`${CLINIC_TAG.system}|${CLINIC_TAG.code}`)}`
-    const patients = await this.search(
-      `Patient?${tag}&_revinclude=Condition:subject&_revinclude=MedicationRequest:subject` +
-        `&_revinclude=AllergyIntolerance:patient&_revinclude=Observation:subject&_revinclude=Appointment:actor&_count=50`,
-    )
+    const patients = await this.search(`Patient?${tag}&${WITH_RECORD}&_count=50`)
     const messages = await this.search(`Communication?${tag}&_count=100`)
     return [...patients, ...messages]
+  }
+
+  /** One message and its patient with their record, the same resources the
+   *  clinic's fetch gives for them. */
+  async fetchMessage(messageFhirId: string, patientFhirId: string): Promise<unknown[]> {
+    const id = (value: string) => `_id=${encodeURIComponent(value)}`
+    const patient = await this.search(`Patient?${id(patientFhirId)}&${WITH_RECORD}`)
+    const message = await this.search(`Communication?${id(messageFhirId)}`)
+    return [...patient, ...message]
   }
 
   /** Every resource a search finds, following next pages on this server only. */

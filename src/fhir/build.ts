@@ -10,6 +10,10 @@ import { TEST_DATA } from "../made-up.ts"
 
 /** The tag on every resource of this clinic; fetching filters on it. */
 export const CLINIC_TAG = { system: "urn:example:care-message-assistant", code: "example-community-clinic" }
+/** The tag on a message a visitor wrote with the live demo's "Try a patient
+ *  message" (M8), in place of the clinic's tag, so the clinic's own fetch
+ *  (and so a fresh demo) never takes it in. */
+export const TRIED_TAG = { system: "urn:example:care-message-assistant", code: "demo-tried-message" }
 /** The identifier system of a portal message, and of a reply. */
 export const MESSAGE_ID = "urn:example:care-message-assistant:message"
 export const REPLY_ID = "urn:example:care-message-assistant:reply"
@@ -118,6 +122,30 @@ export function messageResource(m: DemoMessage): Resource {
     status: "completed",
     subject: { reference: `Patient/${patientId(m.patient)}` },
     sender: { reference: `Patient/${patientId(m.patient)}` },
+    recipient: [{ display: "Example Community Clinic" }],
+    sent: m.sent,
+    topic: { text: m.subject },
+    payload: [{ contentString: m.text }],
+  }
+}
+
+/** A message a visitor wrote as patient `patientFhirId` in the live demo (K4):
+ *  a portal message like any other, tagged as tried. */
+export function triedMessageResource(m: {
+  key: string
+  patientFhirId: string
+  sent: string
+  subject: string
+  text: string
+}): Resource {
+  return {
+    resourceType: "Communication",
+    id: `ecc-${m.key}`,
+    meta: { security: [TEST_DATA], tag: [TRIED_TAG] },
+    identifier: [{ system: MESSAGE_ID, value: m.key }],
+    status: "completed",
+    subject: { reference: `Patient/${m.patientFhirId}` },
+    sender: { reference: `Patient/${m.patientFhirId}` },
     recipient: [{ display: "Example Community Clinic" }],
     sent: m.sent,
     topic: { text: m.subject },
