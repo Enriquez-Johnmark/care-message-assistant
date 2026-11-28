@@ -30,15 +30,17 @@ export function GuidancePage() {
         description="The clinic's own instructions, given to the model with every draft. The model never sees who the patient is."
       />
       {guidance.isPending ? (
-        <Skeleton className="h-48 w-full" />
+        <Skeleton className="h-64 w-full max-w-[80ch]" />
       ) : guidance.isError ? (
         <QueryError error={guidance.error} />
       ) : isAdmin ? (
         <Editor key={guidance.data.version} current={guidance.data} />
       ) : (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-muted-foreground">Version {guidance.data.version}</p>
-          <p className="whitespace-pre-wrap">{guidance.data.text}</p>
+        <div className="flex max-w-[80ch] flex-col rounded-lg border bg-card">
+          <p className="border-b px-4 py-2.5 text-sm font-medium">
+            Version {guidance.data.version}
+          </p>
+          <p className="px-4 py-3.5 text-read whitespace-pre-wrap">{guidance.data.text}</p>
         </div>
       )}
     </>
@@ -54,23 +56,31 @@ function Editor({ current }: { current: Guidance }) {
   })
   return (
     <form
-      className="flex flex-col gap-3"
+      className="flex max-w-[80ch] flex-col rounded-lg border bg-card transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40"
       onSubmit={(event) => {
         event.preventDefault()
         save.mutate()
       }}
     >
-      <label htmlFor="guidance" className="text-sm font-medium">
+      <label htmlFor="guidance" className="border-b px-4 py-2.5 text-sm font-medium">
         Version {current.version}
       </label>
-      <Textarea id="guidance" value={text} onChange={(e) => setText(e.target.value)} rows={10} />
-      <div>
-        <Button type="submit" disabled={save.isPending || text.trim() === current.text}>
-          {save.isPending ? <Spinner data-icon="inline-start" /> : null}
-          Save as a new version
-        </Button>
+      <Textarea
+        id="guidance"
+        className="rounded-none border-0 bg-transparent px-4 py-3.5 text-read focus-visible:ring-0 md:text-read"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={10}
+      />
+      <div className="flex flex-col gap-3 rounded-b-lg border-t bg-muted/50 px-4 py-3">
+        <div>
+          <Button type="submit" disabled={save.isPending || text.trim() === current.text}>
+            {save.isPending ? <Spinner data-icon="inline-start" /> : null}
+            Save as a new version
+          </Button>
+        </div>
+        {save.isError ? <SaveError error={save.error} /> : null}
       </div>
-      {save.isError ? <SaveError error={save.error} /> : null}
     </form>
   )
 }
