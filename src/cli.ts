@@ -6,7 +6,7 @@ import { parseArgs } from "node:util"
 
 import { z } from "zod"
 
-import { server } from "./api/server.ts"
+import { server, type App } from "./api/server.ts"
 import { systemClock, type Clock } from "./clock.ts"
 import { demoMessages, demoPatients } from "./demo.ts"
 import { measure, report } from "./eval.ts"
@@ -17,7 +17,7 @@ import { fetchAndTakeIn } from "./fetch.ts"
 import { FhirServer } from "./fhir/client.ts"
 import { MailpitMailer } from "./mail.ts"
 import { redFlags } from "./core/red-flags.ts"
-import { TRY_EXAMPLES } from "./demo-mode.ts"
+import { DemoMode, demoMailer, demoSettings, TRY_EXAMPLES, type DemoSettings } from "./demo-mode.ts"
 import { patientId, triedMessageResource } from "./fhir/build.ts"
 import { DEFAULT_GUIDANCE } from "./guidance.ts"
 import {
@@ -25,13 +25,14 @@ import {
   DEMO_RECORDINGS,
   parseAnswer,
   RecordedModel,
+  RECORDINGS,
   RecordingModel,
   removeUnused,
   type Model,
 } from "./model/client.ts"
 import { draftQuestion, MODEL, SortAnswer, sortQuestion } from "./model/questions.ts"
 import { writeReplies } from "./sending.ts"
-import { connect, migrate } from "./store/db.ts"
+import { connect, migrate, type Db } from "./store/db.ts"
 
 const USAGE = `usage: pnpm cli migrate
        pnpm cli add-staff --email EMAIL --name NAME --role administrator|clinician|front-desk
@@ -50,6 +51,52 @@ const fhirUrl = (url: string | undefined) => url ?? process.env["FHIR_URL"] ?? "
 function chooseModel(recorded: boolean): Model | null {
   if (recorded) return new RecordedModel(MODEL)
   return process.env["OWNER_ANTHROPIC_API_KEY"] ? new ClaudeModel(MODEL) : null
+}
+
+async function migrated(db: Db): Promise<Db> {
+  await migrate(db)
+  return db
+}
+
+/** Demo mode: the made-up data on the FHIR server, then the demo database
+ *  the last reset made (or a fresh one). Claude answers live with the
+ *  owner's key, unless `--recorded`; the inbox is drafted from the recordings. */
+async function startDemo(
+  settings: DemoSettings,
+  fhir: FhirServer,
+  recordedOnly: boolean,
+  baseUrl: string,
+  webDir: string,
+): Promise<App> {
+  const homeUrl = process.env["DATABASE_URL"]
+  if (!homeUrl) throw new Error("DATABASE_URL is not set (see .env.example)")
+  await fhir.loadMadeUp(
+    demoPatients(),
+    demoMessages().filter((m) => m.demo),
+  )
+  const live = !recordedOnly && process.env["OWNER_ANTHROPIC_API_KEY"] ? new ClaudeModel(MODEL) : null
+  const demo = await DemoMode.start({
+    homeUrl,
+    clock: clock(),
+    fhir,
+    settings,
+    live,
+    recorded: new RecordedModel(MODEL, [RECORDINGS, DEMO_RECORDINGS]),
+  })
+  return {
+    get db() {
+      return demo.db
+    },
+    get model() {
+      return demo.model()
+    },
+    clock: clock(),
+    mailer: demoMailer(settings),
+    fhir,
+    baseUrl,
+    webDir,
+    demo,
+  }
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -109,37 +156,50 @@ async function main(argv: string[]): Promise<number> {
       return 0
     }
     case "serve": {
-      const db = connect()
-      await migrate(db)
       const bind = process.env["BIND_ADDR"] ?? "127.0.0.1:3000"
       const [host = "127.0.0.1", port = "3000"] = bind.split(":")
       const baseUrl = process.env["PUBLIC_BASE_URL"] ?? `http://${bind}`
-      const model = chooseModel(values.recorded === true)
       const fhir = new FhirServer(fhirUrl(values.url))
-      const app = server({
-        db,
-        clock: clock(),
-        mailer: new MailpitMailer(),
-        model,
-        fhir,
-        baseUrl,
-        webDir: process.env["WEB_DIR"] ?? join(import.meta.dirname, "../web/dist"),
-      })
-      await app.listen({ host, port: Number(port) })
-      console.log(`serving on ${baseUrl}; drafting with ${model?.name ?? "no model"}`)
+      const webDir = process.env["WEB_DIR"] ?? join(import.meta.dirname, "../web/dist")
+      // Demo mode (M8) refuses to start if mail could reach anyone real (K3).
+      const settings = demoSettings(process.env)
+      const deps: App = settings
+        ? await startDemo(settings, fhir, values.recorded === true, baseUrl, webDir)
+        : {
+            db: await migrated(connect()),
+            clock: clock(),
+            mailer: new MailpitMailer(),
+            model: chooseModel(values.recorded === true),
+            fhir,
+            baseUrl,
+            webDir,
+          }
+      await server(deps).listen({ host, port: Number(port) })
+      console.log(
+        `serving on ${baseUrl}${deps.demo ? " in demo mode" : ""}; drafting with ${deps.model?.name ?? "no model"}`,
+      )
       // The worker: new messages are fetched and taken in every minute.
       const tick = Number(process.env["WORKER_TICK_SECS"] ?? "60") * 1000
       setInterval(() => {
-        fetchAndTakeIn({ db, clock: clock(), model }, fhir).catch((error: unknown) => {
+        fetchAndTakeIn(deps, fhir).catch((error: unknown) => {
           console.error("fetching failed:", error instanceof Error ? error.message : error)
         })
       }, tick)
       // Approved replies are written to the FHIR server within seconds (F4).
       setInterval(() => {
-        writeReplies({ db, clock: clock() }, fhir).catch((error: unknown) => {
+        writeReplies(deps, fhir).catch((error: unknown) => {
           console.error("writing replies failed:", error instanceof Error ? error.message : error)
         })
       }, 5_000)
+      // A demo is reset each night (K6).
+      const demo = deps.demo
+      if (demo) {
+        setInterval(() => {
+          demo.nightly().catch((error: unknown) => {
+            console.error("the nightly demo reset failed:", error instanceof Error ? error.message : error)
+          })
+        }, 60_000)
+      }
       return await new Promise<number>(() => undefined)
     }
     case "eval": {
@@ -207,4 +267,7 @@ async function main(argv: string[]): Promise<number> {
   return 2
 }
 
-process.exitCode = await main(process.argv.slice(2))
+process.exitCode = await main(process.argv.slice(2)).catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error)
+  return 1
+})
