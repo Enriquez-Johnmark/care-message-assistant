@@ -129,6 +129,9 @@ export const TRY_EXAMPLES = [
 
 export type ResetReason = "start" | "visitor" | "nightly"
 
+/** A reset done, or refused within the cooldown with when the next is possible. */
+export type Reset = { ok: true } | { ok: false; nextAt: Date }
+
 export interface DemoDeps {
   /** The home database: the demo's bookkeeping, and where its databases are made. */
   homeUrl: string
@@ -147,7 +150,7 @@ export class DemoMode {
   readonly #prefix: string
   #db: Db | undefined
   #database = ""
-  #resetting: Promise<void> | undefined
+  #resetting: Promise<Reset> | undefined
 
   private constructor(deps: DemoDeps, home: Db, prefix: string) {
     this.#deps = deps
@@ -209,18 +212,13 @@ export class DemoMode {
   }
 
   /** A fresh demo. A visitor's is refused within the cooldown, saying when
-   *  the next is possible; one already under way counts as theirs. */
-  async reset(reason: ResetReason): Promise<{ ok: true } | { ok: false; nextAt: Date }> {
-    if (this.#resetting) {
-      await this.#resetting
-      return { ok: true }
-    }
+   *  the next is possible. One asked for while another runs shares its
+   *  outcome, refusal or failure included. */
+  async reset(reason: ResetReason): Promise<Reset> {
+    if (this.#resetting) return await this.#resetting
     // Claimed before anything is awaited, so two at once make one demo.
     const work = this.#checkAndReplace(reason)
-    this.#resetting = work.then(
-      () => undefined,
-      () => undefined,
-    )
+    this.#resetting = work
     try {
       return await work
     } finally {
@@ -228,7 +226,7 @@ export class DemoMode {
     }
   }
 
-  async #checkAndReplace(reason: ResetReason): Promise<{ ok: true } | { ok: false; nextAt: Date }> {
+  async #checkAndReplace(reason: ResetReason): Promise<Reset> {
     if (reason === "visitor") {
       const { lastAt, nextAt } = await this.resets()
       if (lastAt && nextAt > this.#deps.clock.now()) return { ok: false, nextAt }
@@ -245,8 +243,7 @@ export class DemoMode {
     if (due > now) due.setUTCDate(due.getUTCDate() - 1)
     const { lastAt } = await this.resets()
     if (lastAt && lastAt >= due) return false
-    await this.reset("nightly")
-    return true
+    return (await this.reset("nightly")).ok
   }
 
   /** The model for messages visitors enter: Claude live while the day's

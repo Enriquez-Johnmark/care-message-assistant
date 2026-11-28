@@ -75,6 +75,16 @@ describe("k6 reset demo", () => {
     expect(resets.rowCount).toBe(2)
   })
 
+  it("k6 two visitors resetting at once within the cooldown are both refused", async () => {
+    const { demo } = await startDemo()
+    const before = demo.database
+
+    const both = await Promise.all([demo.reset("visitor"), demo.reset("visitor")])
+
+    expect(both.map((r) => r.ok)).toEqual([false, false])
+    expect(demo.database).toBe(before)
+  })
+
   it("k6 a reset runs by itself once each night, by the Clock", async () => {
     const { demo, time } = await startDemo()
     const first = demo.database
