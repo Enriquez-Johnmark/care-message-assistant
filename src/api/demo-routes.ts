@@ -111,7 +111,7 @@ export function demoRoutes(
     await app.fhir.putOne(resource)
     const model = demo.model()
     const fetched = await fetchOneAndTakeIn(
-      { db: db, clock: app.clock, model },
+      { db, clock: app.clock, model },
       app.fhir,
       resource.id,
       body.patient,

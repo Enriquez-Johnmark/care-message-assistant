@@ -1,6 +1,6 @@
--- The live demo's own bookkeeping (M8), used only in the home database of a
--- server in demo mode: each reset, and the day's counts of live model calls
--- and of messages visitors entered.
+-- The live demo's own bookkeeping (M8): each reset, and the day's counts of
+-- live model calls and of messages visitors entered. Like every table, made
+-- in every database; only a demo server's home database ever fills them.
 create table demo_resets (
     id        bigserial primary key,
     at        timestamptz not null,
