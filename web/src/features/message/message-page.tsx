@@ -15,6 +15,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatDateTime } from "@/lib/dates"
 import { actionLabel, checkLabel, sourceLabel, typeLabel } from "@/lib/labels"
+import { RecordLine, TracedDraft, TraceProvider } from "@/features/message/trace-view"
 import { useApprove, useDiscard, useEdit, useMessage } from "@/features/queue/queries"
 
 /** One message: what the patient wrote beside their record, the draft and
@@ -68,19 +69,21 @@ export function MessagePage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <section
-            aria-label="The patient's message"
-            className="flex flex-col gap-1.5 rounded-lg border bg-card px-4 py-3.5"
-          >
-            <h2 className="text-base font-semibold">{m.subject}</h2>
-            <p className="max-w-[70ch] text-read whitespace-pre-wrap">{m.text}</p>
-          </section>
-          {m.reply ? <Sent reply={m.reply} /> : <Review message={m} />}
+      <TraceProvider text={m.reply ? null : (m.draft?.text ?? null)} facts={m.patient.facts}>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <section
+              aria-label="The patient's message"
+              className="flex flex-col gap-1.5 rounded-lg border bg-card px-4 py-3.5"
+            >
+              <h2 className="text-base font-semibold">{m.subject}</h2>
+              <p className="max-w-[70ch] text-read whitespace-pre-wrap">{m.text}</p>
+            </section>
+            {m.reply ? <Sent reply={m.reply} /> : <Review message={m} />}
+          </div>
+          <Record facts={m.patient.facts} birthDate={m.patient.birthDate} />
         </div>
-        <Record facts={m.patient.facts} birthDate={m.patient.birthDate} />
-      </div>
+      </TraceProvider>
       <Section title="Timeline" description="Every step for this message, newest first.">
         <ol className="flex flex-col text-sm">
           {m.timeline.map((entry, index) => (
@@ -132,7 +135,7 @@ function Review({ message }: { message: MessageDetail }) {
         reading grade {draft.grade.toFixed(1)}
       </p>
       <div className="flex flex-col gap-3 px-4 py-3.5">
-        <p className="max-w-[70ch] text-read whitespace-pre-wrap">{draft.text}</p>
+        <TracedDraft />
         <Problems draft={draft} />
       </div>
       <Actions draft={draft} onEdit={() => setEditing(true)} />
@@ -291,18 +294,22 @@ function Record({ facts, birthDate }: { facts: Facts; birthDate: string }) {
       </div>
       <FactList
         title="Conditions"
+        group="conditions"
         items={facts.conditions.map((c) => `${c.name}, since ${formatDate(c.since)}`)}
       />
       <FactList
         title="Medicines"
+        group="medications"
         items={facts.medications.map((m) => `${m.name} ${m.dose}, ${m.frequency}`)}
       />
       <FactList
         title="Allergies"
+        group="allergies"
         items={facts.allergies.map((a) => `${a.substance} (${a.reaction})`)}
       />
       <FactList
         title="Recent results"
+        group="observations"
         items={facts.observations.map(
           (o) =>
             `${o.name}: ${o.value} ${o.unit}${o.low !== undefined || o.high !== undefined ? ` (range ${o.low ?? "–"} to ${o.high ?? "–"})` : ""}, ${formatDate(o.date)}`
@@ -310,6 +317,7 @@ function Record({ facts, birthDate }: { facts: Facts; birthDate: string }) {
       />
       <FactList
         title="Appointments"
+        group="appointments"
         items={facts.appointments.map(
           (a) => `${a.kind} with ${a.with}, ${formatDateTime(a.start)}`
         )}
@@ -318,16 +326,18 @@ function Record({ facts, birthDate }: { facts: Facts; birthDate: string }) {
   )
 }
 
-function FactList({ title, items }: { title: string; items: string[] }) {
+function FactList({ title, group, items }: { title: string; group: string; items: string[] }) {
   return (
     <div className="flex flex-col gap-1">
       <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
       {items.length === 0 ? (
         <p className="text-muted-foreground">None</p>
       ) : (
-        <ul className="flex flex-col gap-0.5">
-          {items.map((item) => (
-            <li key={item}>{item}</li>
+        <ul className="flex flex-col">
+          {items.map((item, index) => (
+            <RecordLine key={item} factId={`${group}-${index}`}>
+              {item}
+            </RecordLine>
           ))}
         </ul>
       )}
