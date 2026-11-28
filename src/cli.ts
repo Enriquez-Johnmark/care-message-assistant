@@ -181,13 +181,16 @@ async function main(argv: string[]): Promise<number> {
       // The worker: new messages are fetched and taken in every minute.
       const tick = Number(process.env["WORKER_TICK_SECS"] ?? "60") * 1000
       setInterval(() => {
-        fetchAndTakeIn(deps, fhir).catch((error: unknown) => {
-          console.error("fetching failed:", error instanceof Error ? error.message : error)
-        })
+        // Each round on one demo database, even if a reset swaps it meanwhile.
+        fetchAndTakeIn({ db: deps.db, clock: deps.clock, model: deps.model }, fhir).catch(
+          (error: unknown) => {
+            console.error("fetching failed:", error instanceof Error ? error.message : error)
+          },
+        )
       }, tick)
       // Approved replies are written to the FHIR server within seconds (F4).
       setInterval(() => {
-        writeReplies(deps, fhir).catch((error: unknown) => {
+        writeReplies({ db: deps.db, clock: deps.clock }, fhir).catch((error: unknown) => {
           console.error("writing replies failed:", error instanceof Error ? error.message : error)
         })
       }, 5_000)

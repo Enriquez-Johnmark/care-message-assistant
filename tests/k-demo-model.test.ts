@@ -20,6 +20,7 @@ async function startDemo(dailyModelCalls: number, live: FakeModel | null) {
     settings,
     live,
     recorded: new RecordedModel(MODEL),
+    retireAfterMs: 0,
   })
   afterAll(() => demo.close({ dropDemo: true }))
   return { demo, time }

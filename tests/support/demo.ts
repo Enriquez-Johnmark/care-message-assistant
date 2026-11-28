@@ -24,6 +24,7 @@ export async function demoApi(options: { live?: Model | null; env?: Record<strin
     settings,
     live: options.live ?? null,
     recorded: new RecordedModel(MODEL, [RECORDINGS, DEMO_RECORDINGS]),
+    retireAfterMs: 0,
   })
   afterAll(() => demo.close({ dropDemo: true }))
   const mail = new KeptMail()

@@ -142,6 +142,9 @@ export interface DemoDeps {
   live: Model | null
   /** Claude's recorded answers, which draft the made-up inbox at each reset. */
   recorded: Model
+  /** How long the old demo stays open after a reset, so requests under way
+   *  can finish, before it is dropped (default 15 seconds). */
+  retireAfterMs?: number
 }
 
 export class DemoMode {
@@ -151,6 +154,7 @@ export class DemoMode {
   #db: Db | undefined
   #database = ""
   #resetting: Promise<Reset> | undefined
+  #retiring: Promise<void> = Promise.resolve()
 
   private constructor(deps: DemoDeps, home: Db, prefix: string) {
     this.#deps = deps
@@ -300,8 +304,14 @@ export class DemoMode {
     return this.#deps.clock.now().toISOString().slice(0, 10)
   }
 
+  /** Resolves once every old demo is dropped. */
+  retired(): Promise<void> {
+    return this.#retiring
+  }
+
   /** Ends the connections; with `dropDemo`, drops the demo database too (tests). */
   async close({ dropDemo }: { dropDemo: boolean }): Promise<void> {
+    await this.#retiring
     await this.#db?.end()
     if (dropDemo && this.#database) await this.#drop(this.#database)
     await this.#home.end()
@@ -336,10 +346,21 @@ export class DemoMode {
     const old = { db: this.#db, database: this.#database }
     this.#db = db
     this.#database = name
-    if (old.db) {
-      await old.db.end()
-      await this.#drop(old.database)
-    }
+    if (old.db) this.#retire(old.db, old.database)
+    // With no wait (tests), the reset ends with the old demo gone.
+    if (this.#deps.retireAfterMs === 0) await this.#retiring
+  }
+
+  /** Drops the old demo once requests under way have had time to finish. */
+  #retire(db: Db, database: string): void {
+    const wait = this.#deps.retireAfterMs ?? 15_000
+    this.#retiring = this.#retiring
+      .then(() => new Promise((resolve) => setTimeout(resolve, wait)))
+      .then(() => db.end())
+      .then(() => this.#drop(database))
+      .catch((error: unknown) => {
+        console.error("dropping the old demo failed:", error instanceof Error ? error.message : error)
+      })
   }
 
   async #dropOthers(): Promise<void> {

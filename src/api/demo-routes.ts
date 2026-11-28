@@ -91,7 +91,9 @@ export function demoRoutes(
     const who = await staffOf(request, reply)
     if (!who) return
     const body = Try.parse(request.body)
-    const known = await app.db.query("select 1 from patients where fhir_id = $1", [body.patient])
+    // One demo database for the whole request, even if a reset swaps it meanwhile.
+    const db = app.db
+    const known = await db.query("select 1 from patients where fhir_id = $1", [body.patient])
     if (known.rowCount !== 1) return reply.code(400).send({ error: "choose one of the made-up patients" })
     if (!app.fhir) return reply.code(409).send({ error: "no FHIR server is set up" })
     if (!(await demo.takeMessage()))
@@ -109,14 +111,14 @@ export function demoRoutes(
     await app.fhir.putOne(resource)
     const model = demo.model()
     const fetched = await fetchOneAndTakeIn(
-      { db: app.db, clock: app.clock, model },
+      { db: db, clock: app.clock, model },
       app.fhir,
       resource.id,
       body.patient,
       who.email,
     )
     const message = (
-      await app.db.query<{
+      await db.query<{
         id: string
         red_flags: { category: string; found: string }[]
         needs_person: string | null
@@ -124,7 +126,7 @@ export function demoRoutes(
     ).rows[0]
     if (!message)
       return reply.code(422).send({ error: "the message couldn't be read back from the FHIR server" })
-    const draft = await latestDraft(app.db, message.id)
+    const draft = await latestDraft(db, message.id)
     const outcome = Object.entries(fetched.messages).find(([, n]) => n > 0)?.[0] ?? "already-here"
     return {
       id: message.id,

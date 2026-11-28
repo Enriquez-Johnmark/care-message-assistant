@@ -14,7 +14,7 @@ const settings = () => {
   return s
 }
 
-async function startDemo() {
+async function startDemo(retireAfterMs = 0) {
   const home = await freshDb()
   const time = clock()
   const demo = await DemoMode.start({
@@ -24,6 +24,7 @@ async function startDemo() {
     settings: settings(),
     live: null,
     recorded: new RecordedModel(MODEL),
+    retireAfterMs,
   })
   afterAll(() => demo.close({ dropDemo: true }))
   return { home, demo, time }
@@ -110,6 +111,7 @@ describe("k6 reset demo", () => {
       settings: settings(),
       live: null,
       recorded: new RecordedModel(MODEL),
+      retireAfterMs: 0,
     })
     const database = again.database
     await again.close({ dropDemo: false })
@@ -119,6 +121,20 @@ describe("k6 reset demo", () => {
 })
 
 describe("k7 a reset never changes the activity log", () => {
+  it("k7 the old demo stays open a moment for requests under way, then is dropped whole", async () => {
+    const { home, demo, time } = await startDemo(300)
+    const old = demo.database
+    const oldDb = demo.db
+    time.advance(10 * 60_000)
+
+    await demo.reset("visitor")
+    const underWay = await oldDb.query("select count(*) as n from messages")
+    await demo.retired()
+
+    expect(underWay.rows[0]).toEqual({ n: "30" })
+    expect(await exists(home, old)).toBe(false)
+  })
+
   it("k7 a demo drops only the databases its resets made", async () => {
     const home = await freshDb()
     const name = `${new URL(urlOf(home)).pathname.slice(1)}_demo_kept`
