@@ -45,9 +45,9 @@ export function ActivityPage() {
         title="Activity"
         description="Every fetch, flag, draft, check, approval and reply: who did it and when."
       />
-      <div className="flex flex-wrap gap-3">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="actor" className="text-sm font-medium">
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card px-3 py-2.5">
+        <div className="flex min-w-60 flex-1 flex-col gap-1 sm:max-w-80">
+          <label htmlFor="actor" className="text-xs font-medium text-muted-foreground">
             Person
           </label>
           <Input
@@ -62,8 +62,8 @@ export function ActivityPage() {
             }}
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="action" className="text-sm font-medium">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="action" className="text-xs font-medium text-muted-foreground">
             Step
           </label>
           <NativeSelect
@@ -81,16 +81,20 @@ export function ActivityPage() {
         </div>
       </div>
       {activity.isPending ? (
-        <Skeleton className="h-64 w-full" />
+        <div className="flex flex-col gap-2 rounded-lg border bg-card p-3" aria-hidden>
+          {Array.from({ length: 8 }, (_, i) => (
+            <Skeleton key={i} className="h-6 w-full" />
+          ))}
+        </div>
       ) : activity.isError ? (
         <QueryError error={activity.error} />
       ) : activity.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
           {actor || action ? "Nothing matches these filters." : "Nothing has happened yet."}
         </p>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
-          <Table>
+          <Table containerClassName="px-2">
             <TableHeader>
               <TableRow>
                 <TableHead>When</TableHead>
@@ -108,7 +112,7 @@ export function ActivityPage() {
                   <TableCell>{actionLabel(entry.action)}</TableCell>
                   <TableCell>{entry.actor}</TableCell>
                   <TableCell className="whitespace-normal">
-                    <span className="text-muted-foreground">{summary(entry)}</span>
+                    <span className={detailTone(entry)}>{summary(entry)}</span>
                   </TableCell>
                 </TableRow>
               ))}
@@ -118,6 +122,19 @@ export function ActivityPage() {
       )}
     </>
   )
+}
+
+/** A blocked check reads in the failure colour, a red flag in triage red;
+ *  every other detail stays quiet. */
+function detailTone(entry: Entry) {
+  if (entry.action === "message.flagged") return "font-medium text-flag-ink"
+  if (
+    entry.action === "draft.checked" &&
+    Array.isArray(entry.details["problems"]) &&
+    entry.details["problems"].length > 0
+  )
+    return "font-medium text-destructive"
+  return "text-muted-foreground"
 }
 
 /** One line about an entry, from its details. */
