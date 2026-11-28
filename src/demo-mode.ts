@@ -21,7 +21,8 @@ import type { Clock } from "./clock.ts"
 import type { FhirServer } from "./fhir/client.ts"
 import { fetchAndTakeIn } from "./fetch.ts"
 import { MailpitMailer, type Mailer } from "./mail.ts"
-import type { Model } from "./model/client.ts"
+import { ModelUnavailable, type Answer, type Model } from "./model/client.ts"
+import type { Question } from "./model/questions.ts"
 import { connect, migrate, type Db } from "./store/db.ts"
 
 export interface DemoSettings {
@@ -204,6 +205,58 @@ export class DemoMode {
     return true
   }
 
+  /** The model for messages visitors enter: Claude live while the day's
+   *  count is under the cap; past it (or with no key) Claude's recorded
+   *  answer if one exists; else none, and the message waits for a person (K5). */
+  model(): DemoModel {
+    return new DemoModel(this.#deps.live, this.#deps.recorded, () =>
+      this.#take("model-call", this.#deps.settings.dailyModelCalls),
+    )
+  }
+
+  /** Counts one message a visitor entered; `false` past the day's limit. */
+  takeMessage(): Promise<boolean> {
+    return this.#take("message", this.#deps.settings.dailyMessages)
+  }
+
+  /** What the banner says: live calls today against the cap, and the resets. */
+  async status(): Promise<{
+    live: boolean
+    liveCallsToday: number
+    dailyModelCalls: number
+    lastResetAt: Date | null
+    nextResetAt: Date
+  }> {
+    const used = await this.#home.query<{ count: number }>(
+      "select count from demo_counts where day = $1 and what = 'model-call'",
+      [this.#day()],
+    )
+    const { lastAt, nextAt } = await this.resets()
+    return {
+      live: this.#deps.live !== null,
+      liveCallsToday: used.rows[0]?.count ?? 0,
+      dailyModelCalls: this.#deps.settings.dailyModelCalls,
+      lastResetAt: lastAt,
+      nextResetAt: nextAt,
+    }
+  }
+
+  /** Takes one of the day's `cap`, by the Clock's day (UTC); `false` if none is left. */
+  async #take(what: "model-call" | "message", cap: number): Promise<boolean> {
+    if (cap <= 0) return false
+    const taken = await this.#home.query(
+      `insert into demo_counts (day, what, count) values ($1, $2, 1)
+       on conflict (day, what) do update set count = demo_counts.count + 1 where demo_counts.count < $3
+       returning count`,
+      [this.#day(), what, cap],
+    )
+    return taken.rowCount === 1
+  }
+
+  #day(): string {
+    return this.#deps.clock.now().toISOString().slice(0, 10)
+  }
+
   /** Ends the connections; with `dropDemo`, drops the demo database too (tests). */
   async close({ dropDemo }: { dropDemo: boolean }): Promise<void> {
     await this.#db?.end()
@@ -283,4 +336,39 @@ function open(url: string): Db {
   const db = connect(url)
   db.on("error", () => undefined)
   return db
+}
+
+const LIMIT_REACHED =
+  "today's demo limit for live AI is reached and this message has no recorded answer, so write the reply by hand"
+const NO_LIVE_MODEL =
+  "this demo has no live AI and this message has no recorded answer, so write the reply by hand"
+
+/** One message's model in the demo, keeping how each question was answered. */
+export class DemoModel implements Model {
+  readonly name: string
+  /** How each question was answered, in order. */
+  readonly used: ("live" | "recorded")[] = []
+
+  constructor(
+    private readonly live: Model | null,
+    private readonly recorded: Model,
+    private readonly takeCall: () => Promise<boolean>,
+  ) {
+    this.name = live?.name ?? recorded.name
+  }
+
+  async ask(question: Question): Promise<Answer> {
+    if (this.live && (await this.takeCall())) {
+      this.used.push("live")
+      return await this.live.ask(question)
+    }
+    let answer: Answer
+    try {
+      answer = await this.recorded.ask(question)
+    } catch {
+      throw new ModelUnavailable(this.live ? LIMIT_REACHED : NO_LIVE_MODEL)
+    }
+    this.used.push("recorded")
+    return answer
+  }
 }

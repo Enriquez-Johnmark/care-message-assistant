@@ -33,6 +33,10 @@ export interface Model {
 
 export class ModelError extends Error {}
 
+/** The model can't be asked just now, saying why in words for a person
+ *  (e.g. the live demo's daily limit). Nothing was sent to a model. */
+export class ModelUnavailable extends ModelError {}
+
 /** Where the project's recordings are committed. */
 export const RECORDINGS = join(import.meta.dirname, "../../evalset/recorded")
 

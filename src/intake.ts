@@ -13,7 +13,7 @@ import { check } from "./core/checks.ts"
 import { redFlags } from "./core/red-flags.ts"
 import type { PatientRecord, PortalMessage } from "./fhir/reader.ts"
 import { currentGuidance } from "./guidance.ts"
-import { parseAnswer, type Model } from "./model/client.ts"
+import { ModelUnavailable, parseAnswer, type Model } from "./model/client.ts"
 import { DraftAnswer, SortAnswer, draftQuestion, sortQuestion, type Question } from "./model/questions.ts"
 import { record as audit, SYSTEM } from "./store/audit.ts"
 import { addDraft, existingMessage, insertMessage, savePatient } from "./store/clinic.ts"
@@ -80,6 +80,7 @@ export async function takeIn(
   if (deps.model === null) return await needsPerson(deps, id, "no model is set up")
 
   const sorted = await ask(deps, id, sortQuestion(message, patient.person))
+  if (typeof sorted === "object") return await needsPerson(deps, id, sorted.unavailable)
   const sort = sorted === undefined ? undefined : parseAnswer(SortAnswer, sorted)
   if (sort === undefined) return await needsPerson(deps, id, "the model's sorting couldn't be read")
   await transaction(db, async (tx) => {
@@ -108,6 +109,7 @@ export async function takeIn(
 
   const guidance = await currentGuidance(db, clock)
   const drafted = await ask(deps, id, draftQuestion(message, patient, guidance.text))
+  if (typeof drafted === "object") return await needsPerson(deps, id, drafted.unavailable)
   const draft = drafted === undefined ? undefined : parseAnswer(DraftAnswer, drafted)
   if (draft === undefined) return await needsPerson(deps, id, "the model's draft couldn't be read")
   await transaction(db, (tx) =>
@@ -126,14 +128,20 @@ export async function takeIn(
   return { id, outcome: "drafted" }
 }
 
-/** Asks the model, logging the call and its tokens; `undefined` if it failed. */
-async function ask(deps: Deps, messageId: string, question: Question): Promise<string | undefined> {
+/** Asks the model, logging the call and its tokens; `undefined` if it
+ *  failed, or why it couldn't be asked (no call made, none logged). */
+async function ask(
+  deps: Deps,
+  messageId: string,
+  question: Question,
+): Promise<string | { unavailable: string } | undefined> {
   const model = deps.model
   if (model === null) return undefined
   let answer: Awaited<ReturnType<Model["ask"]>> | undefined
   try {
     answer = await model.ask(question)
-  } catch {
+  } catch (error) {
+    if (error instanceof ModelUnavailable) return { unavailable: error.message }
     answer = undefined
   }
   // Logged apart from the call: a logging failure is never taken for a model failure.
