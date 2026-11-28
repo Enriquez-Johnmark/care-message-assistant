@@ -10,7 +10,7 @@ import { createHash, randomBytes } from "node:crypto"
 import type { Clock } from "./clock.ts"
 import type { Mailer } from "./mail.ts"
 import { record as audit } from "./store/audit.ts"
-import { transaction, type Db } from "./store/db.ts"
+import { transaction, type Db, type Tx } from "./store/db.ts"
 
 const LINK_MINUTES = 15
 const SESSION_HOURS = 12
@@ -85,29 +85,46 @@ export async function useLink(
       )
     ).rows[0]
     if (!row) return undefined
-    // Logged under the person's email, as every other step is.
-    const email = (
-      await tx.query<{ email: string }>(
-        row.who === "staff"
-          ? "select email from staff where id = $1"
-          : "select email from patients where id = $1",
-        [row.person_id],
-      )
-    ).rows[0]?.email
-    const sessionSecret = secret()
-    await tx.query(
-      "insert into sessions (secret_hash, who, person_id, created_at, expires_at) values ($1, $2, $3, $4, $5)",
-      [hash(sessionSecret), row.who, row.person_id, now, new Date(now.getTime() + SESSION_HOURS * 3_600_000)],
-    )
-    await audit(tx, {
-      at: now,
-      actor: email ?? row.person_id,
-      action: "login",
-      subjectType: row.who,
-      subjectId: row.person_id,
-    })
-    return { secret: sessionSecret, session: { who: row.who, personId: row.person_id } }
+    return await openSession(tx, now, { who: row.who, personId: row.person_id })
   })
+}
+
+/** Starts a session for `session`'s person, logged under their email, in
+ *  `tx`: after an emailed link, or the live demo's "Enter" (`details`). */
+export async function openSession(
+  tx: Tx,
+  now: Date,
+  session: Session,
+  details?: Record<string, unknown>,
+): Promise<{ secret: string; session: Session }> {
+  const email = (
+    await tx.query<{ email: string }>(
+      session.who === "staff"
+        ? "select email from staff where id = $1"
+        : "select email from patients where id = $1",
+      [session.personId],
+    )
+  ).rows[0]?.email
+  const sessionSecret = secret()
+  await tx.query(
+    "insert into sessions (secret_hash, who, person_id, created_at, expires_at) values ($1, $2, $3, $4, $5)",
+    [
+      hash(sessionSecret),
+      session.who,
+      session.personId,
+      now,
+      new Date(now.getTime() + SESSION_HOURS * 3_600_000),
+    ],
+  )
+  await audit(tx, {
+    at: now,
+    actor: email ?? session.personId,
+    action: "login",
+    subjectType: session.who,
+    subjectId: session.personId,
+    ...(details ? { details } : {}),
+  })
+  return { secret: sessionSecret, session }
 }
 
 export async function sessionOf(
