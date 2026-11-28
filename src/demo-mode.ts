@@ -170,7 +170,7 @@ export class DemoMode {
       throw new Error(
         `the home database's name must be at most 39 of a-z, 0-9 and _, without "_demo_": ${homeName}`,
       )
-    const home = connect(deps.homeUrl)
+    const home = open(deps.homeUrl)
     await migrate(home)
     const demo = new DemoMode(deps, home, `${homeName}_demo_`)
     const last = (
@@ -389,8 +389,9 @@ export class DemoMode {
   }
 }
 
-/** A demo database's pool. Dropping an old demo ends its connections on
- *  purpose; an idle one ended that way must not stop the server. */
+/** A pool for the demo's databases. Dropping an old demo ends its
+ *  connections on purpose, and the database server may end an idle one at
+ *  any time; neither may stop the server (pg takes a new one when needed). */
 function open(url: string): Db {
   const db = connect(url)
   db.on("error", () => undefined)

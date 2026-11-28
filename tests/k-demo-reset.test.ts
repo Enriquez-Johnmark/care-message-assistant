@@ -1,5 +1,5 @@
 import pg from "pg"
-import { afterAll, describe, expect, it } from "vitest"
+import { onTestFinished, describe, expect, it } from "vitest"
 
 import { DemoMode, demoSettings } from "../src/demo-mode.ts"
 import { RecordedModel } from "../src/model/client.ts"
@@ -26,7 +26,7 @@ async function startDemo(retireAfterMs = 0) {
     recorded: new RecordedModel(MODEL),
     retireAfterMs,
   })
-  afterAll(() => demo.close({ dropDemo: true }))
+  onTestFinished(() => demo.close({ dropDemo: true }))
   return { home, demo, time }
 }
 
@@ -139,7 +139,9 @@ describe("k7 a reset never changes the activity log", () => {
     const home = await freshDb()
     const name = `${new URL(urlOf(home)).pathname.slice(1)}_demo_kept`
     await home.query(`create database ${name}`)
-    afterAll(() => home.query(`drop database if exists ${name} with (force)`))
+    onTestFinished(async () => {
+      await home.query(`drop database if exists ${name} with (force)`)
+    })
 
     const demo = await DemoMode.start({
       homeUrl: urlOf(home),

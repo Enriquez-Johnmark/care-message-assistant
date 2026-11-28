@@ -7,5 +7,7 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     globalSetup: ["tests/support/global-setup.ts"],
     testTimeout: 30_000,
+    // Dropping a test's databases waits its turn behind the other files'.
+    hookTimeout: 60_000,
   },
 })

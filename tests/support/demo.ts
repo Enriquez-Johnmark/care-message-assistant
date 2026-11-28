@@ -1,6 +1,6 @@
 /** The API in demo mode, on its own home database, with the made-up inbox. */
 
-import { afterAll } from "vitest"
+import { onTestFinished } from "vitest"
 
 import { server } from "../../src/api/server.ts"
 import { DemoMode, demoSettings } from "../../src/demo-mode.ts"
@@ -26,7 +26,7 @@ export async function demoApi(options: { live?: Model | null; env?: Record<strin
     recorded: new RecordedModel(MODEL, [RECORDINGS, DEMO_RECORDINGS]),
     retireAfterMs: 0,
   })
-  afterAll(() => demo.close({ dropDemo: true }))
+  onTestFinished(() => demo.close({ dropDemo: true }))
   const mail = new KeptMail()
   const app = server({
     get db() {

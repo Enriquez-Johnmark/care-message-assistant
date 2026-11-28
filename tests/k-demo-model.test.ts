@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest"
+import { onTestFinished, describe, expect, it } from "vitest"
 
 import { DemoMode, demoSettings } from "../src/demo-mode.ts"
 import { takeIn } from "../src/intake.ts"
@@ -22,7 +22,7 @@ async function startDemo(dailyModelCalls: number, live: FakeModel | null) {
     recorded: new RecordedModel(MODEL),
     retireAfterMs: 0,
   })
-  afterAll(() => demo.close({ dropDemo: true }))
+  onTestFinished(() => demo.close({ dropDemo: true }))
   return { demo, time }
 }
 
