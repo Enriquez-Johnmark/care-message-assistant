@@ -132,11 +132,22 @@ jobs:
           pnpm cli load-made-up
           nohup pnpm cli serve --recorded > server.log 2>&1 &
           for _ in $(seq 1 30); do curl -sf http://127.0.0.1:3000/health >/dev/null && break; sleep 1; done
+      # The live demo (M8) beside it, on its own home database, with no key:
+      # the examples are drafted from Claude's recorded answers.
+      - name: Start a server in demo mode
+        run: |
+          psql "$DATABASE_URL" -c "create database care_messages_live"
+          DEMO_MODE=1 DEMO_RESET_COOLDOWN_MINUTES=0 MAILPIT_URL=http://127.0.0.1:8025 \
+            DATABASE_URL="${DATABASE_URL%/*}/care_messages_live" \
+            BIND_ADDR=127.0.0.1:3001 PUBLIC_BASE_URL=http://127.0.0.1:3001 \
+            nohup pnpm cli serve > demo-server.log 2>&1 &
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:3001/health >/dev/null && break; sleep 1; done
       - name: Browser tests
         working-directory: web
         run: pnpm e2e
         env:
           E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_DEMO_BASE_URL: http://127.0.0.1:3001
       - name: Server log
         if: failure()
-        run: cat server.log
+        run: cat server.log demo-server.log
