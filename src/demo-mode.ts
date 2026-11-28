@@ -396,14 +396,22 @@ export class DemoModel implements Model {
   }
 
   async ask(question: Question): Promise<Answer> {
+    let liveFailed: Error | undefined
     if (this.live && (await this.takeCall())) {
-      this.used.push("live")
-      return await this.live.ask(question)
+      try {
+        const answer = await this.live.ask(question)
+        this.used.push("live")
+        return answer
+      } catch (error) {
+        // An outage or a refusal: a recorded answer still serves, if there is one.
+        liveFailed = error instanceof Error ? error : new Error(String(error))
+      }
     }
     let answer: Answer
     try {
       answer = await this.recorded.ask(question)
     } catch {
+      if (liveFailed !== undefined) throw liveFailed
       throw new ModelUnavailable(this.live ? LIMIT_REACHED : NO_LIVE_MODEL)
     }
     this.used.push("recorded")

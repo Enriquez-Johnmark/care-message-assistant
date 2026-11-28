@@ -66,6 +66,18 @@ describe("k5 a daily cap on live model calls", () => {
     expect(live.asked).toEqual([])
   })
 
+  it("k5 when a live call fails, a question gets Claude's recorded answer where one exists", async () => {
+    const failing = new FakeModel()
+    failing.ask = () => Promise.reject(new Error("overloaded"))
+    const { demo } = await startDemo(5, failing)
+    const model = demo.model()
+
+    const answer = await model.ask(recordedQuestion())
+
+    expect(JSON.parse(answer.text)).toHaveProperty("type")
+    expect(model.used).toEqual(["recorded"])
+  })
+
   it("k5 past the cap with no recorded answer, the message waits for a person who is told why", async () => {
     const { demo, time } = await startDemo(0, new FakeModel())
     const { message, record } = messageAndRecord("m01")
