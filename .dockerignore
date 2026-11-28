@@ -1,0 +1,11 @@
+.git
+node_modules
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+.env
+test-results.json
+evidence.html
+showcase-server.log
+docs/showcase
