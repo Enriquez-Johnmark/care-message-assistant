@@ -1,6 +1,6 @@
 # Spec: Care Message Assistant
 
-The single source for spec decisions. The brief is `brief.md`. Status: **complete** (decided 2026-11-11 under the owner's standing approval; `docs/decisions.md`), with 37 acceptance criteria; the public live demo (M8, decided 2026-11-28) adds 8 more (K1–K8).
+The single source for spec decisions. The brief is `brief.md`. Status: **complete** (decided 2026-11-11 under the owner's standing approval; `docs/decisions.md`), with 37 acceptance criteria; the public live demo (M8, decided 2026-11-28) adds 8 more (K1–K8), and its demo accounts (decided 2026-11-29) one more (K9).
 
 ## Words
 
@@ -98,7 +98,7 @@ The clinician's own edits go through the same checks.
 
 Decided 2026-11-28 (`docs/decisions.md`): the app goes live at `care-messages.johnmark.tech` so a founder can try it.
 
-- **Demo mode** (`DEMO_MODE=1`, off by default). The login page shows the demo accounts (Dr. Example Lee, clinician; the front desk; the administrator; Maria Delgado, a made-up patient) with an "Enter" button each, in place of the emailed link a visitor can't receive. Every page says "Demo: made-up patients, made-up clinic." with "Reset demo".
+- **Demo mode** (`DEMO_MODE=1`, off by default). The login page has an email and password form, and beneath it the demo accounts (Dr. Example Lee, clinician; the front desk; the administrator; Maria Delgado, a made-up patient, whose account opens her portal), each showing its email and the demo password, in place of the emailed link a visitor can't receive. Choosing an account fills the form; "Log in" enters as that account, with no email sent. The password is the operator's setting (`DEMO_PASSWORD`, by default `made-up-data`), shown to everyone because it opens only made-up data. Every page after logging in says "Demo: made-up patients, made-up clinic." with "Reset demo". (Amended 2026-11-29; until then one "Enter" button each.)
 - **Try a patient message:** on the inbox, a visitor writes as a made-up patient, or picks an example (one with chest pain). The message is written to the FHIR server and taken in exactly as a fetched one, so the red-flag list runs in code before any model, and a routine message gets Claude's draft and the checks.
 - **Live Claude** with the owner's key, capped per day; the 30 made-up inbox messages are drafted from Claude's recorded answers, so a reset costs nothing.
 - **Reset demo:** a fresh database each time (the app has one clinic and no tenant column), with a cooldown and a nightly reset; the activity log is never changed.
@@ -177,10 +177,11 @@ Each criterion has tests whose names start with its ID, e.g. `b1 every red flag 
 ### K. The public live demo (M8)
 
 - **K1** Demo mode is off unless `DEMO_MODE=1`: without it no demo route exists and the emailed-link login is unchanged.
-- **K2** In demo mode the login page offers each demo account (clinician, front desk, administrator and the made-up patient), entered in one click, and every page shows the demo banner with "Reset demo".
+- **K2** In demo mode the login page lists each demo account (clinician, front desk, administrator and the made-up patient) with its email and the demo password (`DEMO_PASSWORD`); choosing one fills the form, and logging in with that pair enters as that account with no email; every page after logging in shows the demo banner with "Reset demo". (Amended 2026-11-29; it was one "Enter" button each.)
 - **K3** Demo mode refuses to start unless mail goes to Mailpit on this computer or the private network, or nowhere.
 - **K4** A message entered with "Try a patient message" goes onto the FHIR server and through the strict reader and the same intake as a fetched one: a red flag is caught in code and no model is asked; a routine message gets Claude's draft, checked, for a clinician to approve.
 - **K5** Live model calls are capped per day of the Clock (default 200); past the cap a question gets Claude's recorded answer where one exists, else the message waits for a person, and the page says why.
 - **K6** "Reset demo" gives a fresh demo with the made-up inbox taken in and drafted; another within the cooldown (default 10 minutes) is refused with the time the next is possible; and a reset runs by itself once each night, by the Clock.
 - **K7** A reset never changes or deletes an activity-log entry: it starts a new database, whose log refuses changes too, and drops the old one whole.
 - **K8** What a visitor can't receive by email is on the page: a sent reply opens that patient's portal in one click.
+- **K9** A demo login whose email and password don't match a demo account is refused with "That email and password don't match a demo account.", compared in constant time and without reading the database. (Added 2026-11-29.)

@@ -9,6 +9,7 @@ import { addStaff } from "./support/staff.ts"
 const DEMO_ROUTES = [
   ["GET", "/api/demo"],
   ["POST", "/api/demo/enter"],
+  ["POST", "/api/demo/login"],
   ["POST", "/api/demo/reset"],
   ["POST", "/api/demo/try"],
 ] as const
@@ -20,7 +21,8 @@ describe("k1 outside demo mode", () => {
     const { app, mail } = api(db, clock())
 
     for (const [method, url] of DEMO_ROUTES) {
-      const answer = await call(app, method, url, method === "POST" ? { body: { as: "clinician" } } : {})
+      const body = { as: "clinician", email: "dr.lee@clinic.example.test", password: "made-up-data" }
+      const answer = await call(app, method, url, method === "POST" ? { body } : {})
       expect(answer.status, url).toBe(404)
     }
     const cookie = await logIn(app, mail, clinician.email)
@@ -28,24 +30,34 @@ describe("k1 outside demo mode", () => {
   })
 })
 
+const ACCOUNTS = [
+  { as: "clinician", name: "Dr. Example Lee", role: "Clinician", email: "dr.lee@clinic.example.test" },
+  { as: "front-desk", name: "Example Front Desk", role: "Front desk", email: "desk@clinic.example.test" },
+  {
+    as: "administrator",
+    name: "Example Administrator",
+    role: "Administrator",
+    email: "admin@clinic.example.test",
+  },
+  { as: "patient", name: "Maria Delgado", role: "Patient", email: "maria.delgado@example.test" },
+]
+
 describe("k2 the demo accounts", () => {
-  it("k2 the demo lists each account, and each is entered in one click", async () => {
+  it("k2 the demo lists each account with its email and the demo password, and each logs in with that pair", async () => {
     const { app } = await demoApi()
 
     const demo = await call(app, "GET", "/api/demo")
     const entered = []
-    for (const as of ["clinician", "front-desk", "administrator", "patient"]) {
-      const enter = await call(app, "POST", "/api/demo/enter", { body: { as } })
-      entered.push((await call(app, "GET", "/api/me", { cookie: enter.cookie ?? "" })).body)
+    for (const { email } of ACCOUNTS) {
+      const login = await call(app, "POST", "/api/demo/login", {
+        body: { email, password: "made-up-data" },
+      })
+      expect(login.status, email).toBe(200)
+      entered.push((await call(app, "GET", "/api/me", { cookie: login.cookie ?? "" })).body)
     }
 
     expect(demo.status).toBe(200)
-    expect((demo.body as { accounts: { as: string; name: string }[] }).accounts).toEqual([
-      { as: "clinician", name: "Dr. Example Lee" },
-      { as: "front-desk", name: "Example Front Desk" },
-      { as: "administrator", name: "Example Administrator" },
-      { as: "patient", name: "Maria Delgado" },
-    ])
+    expect(demo.body).toMatchObject({ accounts: ACCOUNTS, password: "made-up-data" })
     expect(demo.body).toMatchObject({ live: false, dailyModelCalls: 200, cooldownMinutes: 10 })
     expect(entered).toEqual([
       expect.objectContaining({ who: "staff", role: "clinician" }),
@@ -55,10 +67,39 @@ describe("k2 the demo accounts", () => {
     ])
   })
 
-  it("k2 entering is logged as a demo login, and nothing is emailed", async () => {
+  it("k2 the email is read as typed, in any case and with spaces around it", async () => {
+    const { app } = await demoApi()
+
+    const login = await call(app, "POST", "/api/demo/login", {
+      body: { email: "  Dr.Lee@Clinic.Example.Test ", password: "made-up-data" },
+    })
+
+    expect(login.status).toBe(200)
+    expect(login.cookie).toBeDefined()
+  })
+
+  it("k2 the demo password is the operator's setting", async () => {
+    const { app } = await demoApi({ env: { DEMO_PASSWORD: "another-made-up-one" } })
+
+    const demo = await call(app, "GET", "/api/demo")
+    const old = await call(app, "POST", "/api/demo/login", {
+      body: { email: "dr.lee@clinic.example.test", password: "made-up-data" },
+    })
+    const set = await call(app, "POST", "/api/demo/login", {
+      body: { email: "dr.lee@clinic.example.test", password: "another-made-up-one" },
+    })
+
+    expect(demo.body).toMatchObject({ password: "another-made-up-one" })
+    expect(old.status).toBe(401)
+    expect(set.status).toBe(200)
+  })
+
+  it("k2 logging in is logged as a demo login, and nothing is emailed", async () => {
     const { app, demo, mail } = await demoApi()
 
-    await call(app, "POST", "/api/demo/enter", { body: { as: "clinician" } })
+    await call(app, "POST", "/api/demo/login", {
+      body: { email: "dr.lee@clinic.example.test", password: "made-up-data" },
+    })
     const logins = await demo.db.query<{ actor: string; details: unknown }>(
       "select actor, details from audit_events where action = 'login'",
     )
@@ -66,14 +107,32 @@ describe("k2 the demo accounts", () => {
     expect(logins.rows).toEqual([{ actor: "dr.lee@clinic.example.test", details: { demo: true } }])
     expect(mail.sent).toEqual([])
   })
+})
 
-  it("k2 an unknown account isn't entered", async () => {
-    const { app } = await demoApi()
+describe("k9 a wrong demo login", () => {
+  it("k9 an email and password that don't match a demo account are refused, saying so", async () => {
+    const { app, demo } = await demoApi()
+    const other = (
+      await demo.db.query<{ email: string }>(
+        "select email from patients where lower(email) <> 'maria.delgado@example.test' limit 1",
+      )
+    ).rows[0]
+    if (!other) throw new Error("no other patient")
 
-    const answer = await call(app, "POST", "/api/demo/enter", { body: { as: "operator" } })
-
-    expect(answer.status).toBe(400)
-    expect(answer.cookie).toBeUndefined()
+    const tries = [
+      { email: "dr.lee@clinic.example.test", password: "not-the-password" },
+      { email: "dr.lee@clinic.example.test", password: "Made-Up-Data" },
+      { email: "dr.lee@clinic.example.test", password: "" },
+      { email: "someone@clinic.example.test", password: "made-up-data" },
+      // A made-up patient who isn't a demo account.
+      { email: other.email, password: "made-up-data" },
+    ]
+    for (const body of tries) {
+      const answer = await call(app, "POST", "/api/demo/login", { body })
+      expect(answer.status, body.email).toBe(401)
+      expect(answer.body).toEqual({ error: "That email and password don't match a demo account." })
+      expect(answer.cookie).toBeUndefined()
+    }
   })
 })
 

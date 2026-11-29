@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { demoMailer, demoSettings } from "../src/demo-mode.ts"
+import { demoAccount, demoMailer, demoSettings } from "../src/demo-mode.ts"
 import { MailpitMailer } from "../src/mail.ts"
 
 describe("k1 demo mode is off by default", () => {
@@ -13,6 +13,7 @@ describe("k1 demo mode is off by default", () => {
       dailyMessages: 300,
       cooldownMinutes: 10,
       nightlyResetUtcHour: 8,
+      password: "made-up-data",
     })
   })
 
@@ -62,5 +63,25 @@ describe("k3 a demo never emails a real person", () => {
     ]) {
       expect(() => demoSettings({ DEMO_MODE: "1", MAILPIT_URL: url }), url).toThrow(/mail/i)
     }
+  })
+})
+
+describe("k2 the demo password", () => {
+  it("k2 the demo password is made-up-data unless DEMO_PASSWORD sets another", () => {
+    expect(demoSettings({ DEMO_MODE: "1", DEMO_PASSWORD: " another-one " })?.password).toBe("another-one")
+    expect(demoSettings({ DEMO_MODE: "1", DEMO_PASSWORD: "" })?.password).toBe("made-up-data")
+  })
+})
+
+describe("k9 checking a demo login", () => {
+  it("k9 only a demo account's email with the demo password is a demo account, checked without the database", () => {
+    expect(demoAccount("dr.lee@clinic.example.test", "pw", "pw")).toBe("clinician")
+    expect(demoAccount("desk@clinic.example.test", "pw", "pw")).toBe("front-desk")
+    expect(demoAccount("admin@clinic.example.test", "pw", "pw")).toBe("administrator")
+    expect(demoAccount(" Maria.Delgado@example.test", "pw", "pw")).toBe("patient")
+    expect(demoAccount("dr.lee@clinic.example.test", "pw2", "pw")).toBeUndefined()
+    expect(demoAccount("dr.lee@clinic.example.test", "p", "pw")).toBeUndefined()
+    expect(demoAccount("dr.lee@clinic.example.tes", "pw", "pw")).toBeUndefined()
+    expect(demoAccount("james.okafor@example.test", "pw", "pw")).toBeUndefined()
   })
 })

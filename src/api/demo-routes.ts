@@ -1,7 +1,7 @@
 /**
  * The live demo's routes (M8), registered only in demo mode (K1): the demo
- * accounts entered in one click in place of the emailed link a visitor can't
- * receive (K2), a patient's portal opened from a sent reply (K8), "Try a
+ * accounts, logged in with their email and the demo password in place of the
+ * emailed link a visitor can't receive (K2, K9), a patient's portal opened from a sent reply (K8), "Try a
  * patient message" (K4) and "Reset demo" (K6).
  */
 
@@ -11,7 +11,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { z } from "zod"
 
 import { openSession, type Session } from "../auth.ts"
-import { DEMO_STAFF, TRY_EXAMPLES, type DemoMode } from "../demo-mode.ts"
+import { DEMO_PATIENT, DEMO_STAFF, TRY_EXAMPLES, type DemoMode } from "../demo-mode.ts"
 import { fetchOneAndTakeIn } from "../fetch.ts"
 import { triedMessageResource } from "../fhir/build.ts"
 import type { Staff } from "../review.ts"
@@ -19,8 +19,9 @@ import { latestDraft } from "../review.ts"
 import { transaction } from "../store/db.ts"
 import type { App } from "./server.ts"
 
-/** The made-up patient whose portal the login page offers. */
-export const DEMO_PATIENT = "maria.delgado@example.test"
+const ROLES = { clinician: "Clinician", "front-desk": "Front desk", administrator: "Administrator" } as const
+
+const DemoLogin = z.object({ email: z.string().max(200), password: z.string().max(200) })
 
 const Enter = z.object({
   as: z.enum(["clinician", "front-desk", "administrator", "patient"]),
@@ -38,15 +39,25 @@ export function demoRoutes(
     const patient = (
       await app.db.query<{ given: string; family: string }>(
         "select given, family from patients where lower(email) = $1",
-        [DEMO_PATIENT],
+        [DEMO_PATIENT.email],
       )
     ).rows[0]
     const status = await demo.status()
     return {
       accounts: [
-        ...DEMO_STAFF.map((s) => ({ as: s.as, name: s.name })),
-        ...(patient ? [{ as: "patient", name: `${patient.given} ${patient.family}` }] : []),
+        ...DEMO_STAFF.map((s) => ({ as: s.as, name: s.name, role: ROLES[s.as], email: s.email })),
+        ...(patient
+          ? [
+              {
+                as: "patient",
+                name: `${patient.given} ${patient.family}`,
+                role: "Patient",
+                email: DEMO_PATIENT.email,
+              },
+            ]
+          : []),
       ],
+      password: demo.password,
       ...status,
       cooldownMinutes: demo.cooldownMinutes,
     }
@@ -56,6 +67,19 @@ export function demoRoutes(
     const { as, messageId } = Enter.parse(request.body)
     const person = await demoPerson(app, as, messageId)
     if (!person) return reply.code(404).send({ error: "that demo account isn't here; reset the demo" })
+    const now = app.clock.now()
+    const opened = await transaction(app.db, (tx) => openSession(tx, now, person, { demo: true }))
+    session.start(reply, opened.secret)
+    return { who: person.who }
+  })
+
+  // K2, K9: a demo account's email and the demo password, checked in code
+  // before the database is read; any other pair is refused.
+  fastify.post("/api/demo/login", async (request, reply) => {
+    const { email, password } = DemoLogin.parse(request.body)
+    const as = demo.account(email, password)
+    const person = as && (await demoPerson(app, as))
+    if (!person) return reply.code(401).send({ error: "That email and password don't match a demo account." })
     const now = app.clock.now()
     const opened = await transaction(app.db, (tx) => openSession(tx, now, person, { demo: true }))
     session.start(reply, opened.secret)
@@ -163,7 +187,9 @@ async function demoPerson(
   const id = (
     messageId
       ? await app.db.query<{ id: string }>("select patient_id as id from messages where id = $1", [messageId])
-      : await app.db.query<{ id: string }>("select id from patients where lower(email) = $1", [DEMO_PATIENT])
+      : await app.db.query<{ id: string }>("select id from patients where lower(email) = $1", [
+          DEMO_PATIENT.email,
+        ])
   ).rows[0]?.id
   return id ? { who: "patient", personId: id } : undefined
 }

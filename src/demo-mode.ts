@@ -13,7 +13,7 @@
  *   (K6, K7).
  */
 
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 
 import { z } from "zod"
 
@@ -36,7 +36,14 @@ export interface DemoSettings {
   nightlyResetUtcHour: number
   /** Mailpit, or `undefined` for no mail at all. */
   mailpitUrl: string | undefined
+  /** Every demo account's password (K2). Not a secret, since the login page
+   *  shows it, but never logged all the same. */
+  password: string
 }
+
+/** The demo password unless `DEMO_PASSWORD` sets another. It opens only
+ *  made-up data, and the login page shows it to everyone. */
+export const DEFAULT_DEMO_PASSWORD = "made-up-data"
 
 const count = (fallback: number) =>
   z
@@ -52,6 +59,7 @@ const Env = z.object({
   DEMO_RESET_COOLDOWN_MINUTES: count(10),
   DEMO_NIGHTLY_RESET_UTC_HOUR: count(8).pipe(z.number().max(23)),
   MAILPIT_URL: z.string().optional(),
+  DEMO_PASSWORD: z.string().optional(),
 })
 
 /** The demo's settings, or `undefined` when demo mode is off. Throws if a
@@ -71,6 +79,7 @@ export function demoSettings(env: Record<string, string | undefined>): DemoSetti
     cooldownMinutes: parsed.DEMO_RESET_COOLDOWN_MINUTES,
     nightlyResetUtcHour: parsed.DEMO_NIGHTLY_RESET_UTC_HOUR,
     mailpitUrl,
+    password: parsed.DEMO_PASSWORD?.trim() || DEFAULT_DEMO_PASSWORD,
   }
 }
 
@@ -101,6 +110,35 @@ export const DEMO_STAFF = [
   { as: "front-desk", email: "desk@clinic.example.test", name: "Example Front Desk" },
   { as: "administrator", email: "admin@clinic.example.test", name: "Example Administrator" },
 ] as const
+
+/** The made-up patient whose portal is a demo account. */
+export const DEMO_PATIENT = { email: "maria.delgado@example.test" } as const
+
+export type DemoAccount = (typeof DEMO_STAFF)[number]["as"] | "patient"
+
+/** Every demo account's address, the patient's last. */
+export const DEMO_EMAILS: readonly { as: DemoAccount; email: string }[] = [
+  ...DEMO_STAFF.map((s) => ({ as: s.as, email: s.email })),
+  { as: "patient", email: DEMO_PATIENT.email },
+]
+
+/** The demo account `email` and `password` log in to, if any (K2, K9). The
+ *  address is read as a visitor might type it (any case, spaces around it).
+ *  Every comparison is made, each in constant time on SHA-256 digests, so
+ *  the answer takes as long whichever part is wrong; nothing is read from the
+ *  database, so a wrong guess costs nothing. */
+export function demoAccount(email: string, password: string, demoPassword: string): DemoAccount | undefined {
+  const address = email.trim().toLowerCase()
+  const passwordMatches = same(password, demoPassword)
+  let found: DemoAccount | undefined
+  for (const account of DEMO_EMAILS) if (same(address, account.email)) found = account.as
+  return passwordMatches ? found : undefined
+}
+
+function same(a: string, b: string): boolean {
+  const digest = (s: string) => createHash("sha256").update(s).digest()
+  return timingSafeEqual(digest(a), digest(b))
+}
 
 /** The examples on "Try a patient message", all from Maria Delgado (made
  *  up), whose record holds metformin and an A1c result. Claude's answers to
@@ -194,6 +232,16 @@ export class DemoMode {
   get db(): Db {
     if (!this.#db) throw new Error("the demo has no database yet")
     return this.#db
+  }
+
+  /** Every demo account's password, for the login page to show. */
+  get password(): string {
+    return this.#deps.settings.password
+  }
+
+  /** The demo account `email` and `password` log in to, if any (K9). */
+  account(email: string, password: string): DemoAccount | undefined {
+    return demoAccount(email, password, this.#deps.settings.password)
   }
 
   /** How long after one reset a visitor may ask for the next. */

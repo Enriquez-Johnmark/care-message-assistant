@@ -66,6 +66,7 @@ Read only through an injected `Clock`; ESLint bans `Date.now()` and `new Date()`
 - **One database per demo.** The app has one clinic and no clinic column, so a fresh demo can't be a fresh tenant. `DATABASE_URL` names a *home* database that holds only the demo's own bookkeeping (the resets and the day's counts); each reset creates a new database beside it (`<home>_demo_<time>`), migrates it, adds the staff, fetches the made-up inbox from the FHIR server and drafts it, then switches the app to it and drops the old database whole. No row of an activity log is ever changed or deleted, and no trigger is turned off (K7).
 - **The model.** The 30 inbox messages are drafted from Claude's recorded answers. A message a visitor enters asks Claude live with the owner's key while the day's count (kept in the home database, by the Clock's day) is under the cap; past it, a recorded answer if one exists, else the message waits for a person with the reason (K5).
 - **Trying a message** writes a `Communication` to the FHIR server, tagged so the clinic's full fetch leaves it alone, then fetches it back and takes it in through the strict reader and `takeIn`, the path every fetched message takes (K4).
+- **Demo accounts** (2026-11-29). `POST /api/demo/login` takes a demo account's fixed email and the demo password (`DEMO_PASSWORD`), compared in code in constant time before the database is read, and opens that person's session, logged as a demo login (K2, K9).
 - **Mail.** Demo mode refuses to start unless `MAILPIT_URL` is unset (no mail at all) or names Mailpit on this computer or a private network name (K3).
 
 ## Checks before every commit
@@ -83,6 +84,6 @@ Read only through an injected `Clock`; ESLint bans `Date.now()` and `new Date()`
 | M5 | Sending and the portal | A4, F1–F4 | done (2026-11-11) |
 | M6 | Measurement: Claude's recorded drafts, red-flag recall, the review report | I2, I3 | done (2026-11-11) |
 | M7 | Showcase: README, screenshots, walkthrough video, portfolio page | none | done (2026-11-11, `docs/showcase/`) |
-| M8 | The public live demo: demo accounts, trying a patient message, live Claude with a daily cap, reset | K1–K8 | done (2026-11-28, `docs/evidence/m8.html`) |
+| M8 | The public live demo: demo accounts, trying a patient message, live Claude with a daily cap, reset | K1–K9 | done (2026-11-28, `docs/evidence/m8.html`) |
 
 Each milestone ends with a code review and an evidence page.
