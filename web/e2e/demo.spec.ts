@@ -43,7 +43,7 @@ test("k2 the visitor logs in as the clinician with a demo account, then sees the
   await expect(page.getByRole("region", { name: "Demo" })).toContainText(
     "Demo: made-up patients, made-up clinic."
   )
-  await expect(page.getByText(/^Try this:/)).toBeVisible()
+  await expect(page.getByRole("note", { name: "Try this" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Reset demo" })).toBeVisible()
 })
 
