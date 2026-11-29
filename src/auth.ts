@@ -90,7 +90,7 @@ export async function useLink(
 }
 
 /** Starts a session for `session`'s person, logged under their email, in
- *  `tx`: after an emailed link, or the live demo's "Enter" (`details`). */
+ *  `tx`: after an emailed link, or a live demo login (`details`). */
 export async function openSession(
   tx: Tx,
   now: Date,

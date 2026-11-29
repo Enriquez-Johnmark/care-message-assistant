@@ -1,8 +1,9 @@
 /**
  * The live demo's routes (M8), registered only in demo mode (K1): the demo
- * accounts, logged in with their email and the demo password in place of the
- * emailed link a visitor can't receive (K2, K9), a patient's portal opened from a sent reply (K8), "Try a
- * patient message" (K4) and "Reset demo" (K6).
+ * accounts, logged in with their email and the demo password in place of
+ * the emailed link a visitor can't receive (K2, K9), a patient's portal
+ * opened from a sent reply (K8), "Try a patient message" (K4) and "Reset
+ * demo" (K6).
  */
 
 import { randomUUID } from "node:crypto"
@@ -11,7 +12,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { z } from "zod"
 
 import { openSession, type Session } from "../auth.ts"
-import { DEMO_PATIENT, DEMO_STAFF, TRY_EXAMPLES, type DemoMode } from "../demo-mode.ts"
+import { DEMO_PATIENT, DEMO_STAFF, TRY_EXAMPLES, type DemoAccount, type DemoMode } from "../demo-mode.ts"
 import { fetchOneAndTakeIn } from "../fetch.ts"
 import { triedMessageResource } from "../fhir/build.ts"
 import type { Staff } from "../review.ts"
@@ -23,10 +24,7 @@ const ROLES = { clinician: "Clinician", "front-desk": "Front desk", administrato
 
 const DemoLogin = z.object({ email: z.string().max(200), password: z.string().max(200) })
 
-const Enter = z.object({
-  as: z.enum(["clinician", "front-desk", "administrator", "patient"]),
-  messageId: z.uuid().optional(),
-})
+const Portal = z.object({ messageId: z.uuid() })
 
 export function demoRoutes(
   fastify: FastifyInstance,
@@ -35,6 +33,14 @@ export function demoRoutes(
   session: { start: (reply: FastifyReply, secret: string) => void; end: (reply: FastifyReply) => void },
   staffOf: (request: FastifyRequest, reply: FastifyReply) => Promise<Staff | undefined>,
 ): void {
+  /** Starts the visitor's session as `person`, logged as a demo login. */
+  async function logIn(reply: FastifyReply, person: Session) {
+    const now = app.clock.now()
+    const opened = await transaction(app.db, (tx) => openSession(tx, now, person, { demo: true }))
+    session.start(reply, opened.secret)
+    return { who: person.who }
+  }
+
   fastify.get("/api/demo", async () => {
     const patient = (
       await app.db.query<{ given: string; family: string }>(
@@ -63,16 +69,6 @@ export function demoRoutes(
     }
   })
 
-  fastify.post("/api/demo/enter", async (request, reply) => {
-    const { as, messageId } = Enter.parse(request.body)
-    const person = await demoPerson(app, as, messageId)
-    if (!person) return reply.code(404).send({ error: "that demo account isn't here; reset the demo" })
-    const now = app.clock.now()
-    const opened = await transaction(app.db, (tx) => openSession(tx, now, person, { demo: true }))
-    session.start(reply, opened.secret)
-    return { who: person.who }
-  })
-
   // K2, K9: a demo account's email and the demo password, checked in code
   // before the database is read; any other pair is refused.
   fastify.post("/api/demo/login", async (request, reply) => {
@@ -80,10 +76,16 @@ export function demoRoutes(
     const as = demo.account(email, password)
     const person = as && (await demoPerson(app, as))
     if (!person) return reply.code(401).send({ error: "That email and password don't match a demo account." })
-    const now = app.clock.now()
-    const opened = await transaction(app.db, (tx) => openSession(tx, now, person, { demo: true }))
-    session.start(reply, opened.secret)
-    return { who: person.who }
+    return await logIn(reply, person)
+  })
+
+  // K8: the portal of the patient who wrote a message, in place of the
+  // emailed link a visitor can't receive.
+  fastify.post("/api/demo/portal", async (request, reply) => {
+    const { messageId } = Portal.parse(request.body)
+    const person = await demoPerson(app, "patient", messageId)
+    if (!person) return reply.code(404).send({ error: "that message isn't here; reset the demo" })
+    return await logIn(reply, person)
   })
 
   fastify.post("/api/demo/reset", async (_request, reply) => {
@@ -173,11 +175,7 @@ const Try = z.object({
 
 /** The person behind a demo account: a staff member by role, or the demo's
  *  patient, or the patient who wrote `messageId`. */
-async function demoPerson(
-  app: App,
-  as: z.infer<typeof Enter>["as"],
-  messageId?: string,
-): Promise<Session | undefined> {
+async function demoPerson(app: App, as: DemoAccount, messageId?: string): Promise<Session | undefined> {
   if (as !== "patient") {
     const email = DEMO_STAFF.find((s) => s.as === as)?.email
     const id = (await app.db.query<{ id: string }>("select id from staff where email = $1", [email])).rows[0]

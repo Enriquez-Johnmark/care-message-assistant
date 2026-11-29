@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto"
+
 import { describe, expect, it } from "vitest"
 
 import { api, call, logIn } from "./support/api.ts"
@@ -8,8 +10,8 @@ import { addStaff } from "./support/staff.ts"
 
 const DEMO_ROUTES = [
   ["GET", "/api/demo"],
-  ["POST", "/api/demo/enter"],
   ["POST", "/api/demo/login"],
+  ["POST", "/api/demo/portal"],
   ["POST", "/api/demo/reset"],
   ["POST", "/api/demo/try"],
 ] as const
@@ -21,7 +23,7 @@ describe("k1 outside demo mode", () => {
     const { app, mail } = api(db, clock())
 
     for (const [method, url] of DEMO_ROUTES) {
-      const body = { as: "clinician", email: "dr.lee@clinic.example.test", password: "made-up-data" }
+      const body = { email: "dr.lee@clinic.example.test", password: "made-up-data", messageId: randomUUID() }
       const answer = await call(app, method, url, method === "POST" ? { body } : {})
       expect(answer.status, url).toBe(404)
     }
@@ -94,6 +96,15 @@ describe("k2 the demo accounts", () => {
     expect(set.status).toBe(200)
   })
 
+  it("k2 there is no one-click entry any more", async () => {
+    const { app } = await demoApi()
+
+    const answer = await call(app, "POST", "/api/demo/enter", { body: { as: "clinician" } })
+
+    expect(answer.status).toBe(404)
+    expect(answer.cookie).toBeUndefined()
+  })
+
   it("k2 logging in is logged as a demo login, and nothing is emailed", async () => {
     const { app, demo, mail } = await demoApi()
 
@@ -139,7 +150,9 @@ describe("k9 a wrong demo login", () => {
 describe("k6 resetting through the API", () => {
   it("k6 a visitor's reset logs everyone out of the old demo, and another within the cooldown is refused", async () => {
     const { app, time } = await demoApi()
-    const { cookie } = await call(app, "POST", "/api/demo/enter", { body: { as: "clinician" } })
+    const { cookie } = await call(app, "POST", "/api/demo/login", {
+      body: { email: "dr.lee@clinic.example.test", password: "made-up-data" },
+    })
     time.advance(10 * 60_000)
 
     const reset = await call(app, "POST", "/api/demo/reset", { body: {} })
@@ -156,7 +169,9 @@ describe("k6 resetting through the API", () => {
 describe("k8 what a visitor can't receive by email", () => {
   it("k8 a sent reply opens that patient's portal in one click", async () => {
     const { app, demo } = await demoApi()
-    const staff = await call(app, "POST", "/api/demo/enter", { body: { as: "clinician" } })
+    const staff = await call(app, "POST", "/api/demo/login", {
+      body: { email: "dr.lee@clinic.example.test", password: "made-up-data" },
+    })
     const ready = (
       await demo.db.query<{ id: string; draft: string; text: string; given: string }>(
         `select m.id, d.id as draft, d.text, p.given from messages m join patients p on p.id = m.patient_id
@@ -171,9 +186,7 @@ describe("k8 what a visitor can't receive by email", () => {
       body: { contentHash: createHash("sha256").update(ready.text).digest("hex") },
     })
 
-    const portal = await call(app, "POST", "/api/demo/enter", {
-      body: { as: "patient", messageId: ready.id },
-    })
+    const portal = await call(app, "POST", "/api/demo/portal", { body: { messageId: ready.id } })
     const me = await call(app, "GET", "/api/me", { cookie: portal.cookie ?? "" })
     const messages = await call(app, "GET", "/api/portal/messages", { cookie: portal.cookie ?? "" })
 

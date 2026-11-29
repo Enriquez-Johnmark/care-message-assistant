@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { api, ApiError } from "@/api/client"
-import type { Demo, DemoAccount, Tried, TriedMessage, TryOptions } from "@/api/types"
+import type { Demo, Tried, TriedMessage, TryOptions } from "@/api/types"
 import { demoKeys, messageKeys } from "@/app/query-keys"
 
 /** The live demo, or `null` outside demo mode (the API has no demo routes). */
@@ -34,13 +34,13 @@ export function useDemoLogin() {
   })
 }
 
-/** Enters a demo account, then loads the app afresh as that person: nothing
- *  read as the last one is kept, or asked for again with the new session. */
-export function useEnter() {
+/** Opens the portal of the patient who wrote `messageId` (K8), in place of
+ *  the emailed link a visitor can't receive. */
+export function useOpenPortal() {
   return useMutation({
-    mutationFn: (body: { as: DemoAccount; messageId?: string }) =>
-      api<{ who: "staff" | "patient" }>("POST", "/api/demo/enter", body),
-    onSuccess: ({ who }) => location.assign(who === "patient" ? "/portal" : "/"),
+    mutationFn: (messageId: string) =>
+      api<{ who: "patient" }>("POST", "/api/demo/portal", { messageId }),
+    onSuccess: () => location.assign("/portal"),
   })
 }
 

@@ -20,7 +20,8 @@ interface Tried {
 const MARIA = "ecc-p01"
 
 async function asClinician(app: Awaited<ReturnType<typeof demoApi>>["app"]) {
-  return (await call(app, "POST", "/api/demo/enter", { body: { as: "clinician" } })).cookie ?? ""
+  const body = { email: "dr.lee@clinic.example.test", password: "made-up-data" }
+  return (await call(app, "POST", "/api/demo/login", { body })).cookie ?? ""
 }
 
 describe("k4 try a patient message", () => {
