@@ -109,7 +109,7 @@ export function QueuePage() {
                         {/* The one link in the row, stretched over all of it. */}
                         <Link
                           to={`/messages/${row.id}`}
-                          className="font-medium underline-offset-4 group-hover:underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset md:whitespace-nowrap"
+                          className="font-medium underline-offset-4 group-hover:underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
                         >
                           {row.patient}
                           <span className="sr-only">: {row.subject}</span>
