@@ -17,7 +17,7 @@ const urgencies: Record<
   { label: string; variant: "destructive" | "warning" | "secondary" }
 > = {
   urgent: { label: "Red flag", variant: "destructive" },
-  soon: { label: "Today", variant: "warning" },
+  soon: { label: "Answer today", variant: "warning" },
   routine: { label: "Routine", variant: "secondary" },
 }
 

@@ -7,6 +7,8 @@ describe("labels", () => {
     expect(typeLabel("test-result")).toBe("Test result")
     expect(typeLabel(null)).toBe("Not sorted")
     expect(urgencyLabel("urgent").label).toBe("Red flag")
+    expect(urgencyLabel("soon").label).toBe("Answer today")
+    expect(urgencyLabel("routine").label).toBe("Routine")
     expect(checkLabel("medicine-change")).toBe("A change to a medicine")
     expect(actionLabel("reply.sent")).toBe("Reply sent")
   })
