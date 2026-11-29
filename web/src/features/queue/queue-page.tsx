@@ -1,4 +1,4 @@
-import { CloudDownloadIcon, SirenIcon } from "lucide-react"
+import { ChevronRightIcon, CloudDownloadIcon, SirenIcon } from "lucide-react"
 import { Link } from "react-router"
 
 import type { QueueRow } from "@/api/types"
@@ -96,20 +96,23 @@ export function QueuePage() {
                   <TableHead className="hidden md:table-cell">Message</TableHead>
                   <TableHead className="hidden xl:table-cell">Type</TableHead>
                   <TableHead className="hidden sm:table-cell">Reply</TableHead>
-                  <TableHead className="hidden pr-4 sm:table-cell">Received</TableHead>
+                  <TableHead className="hidden sm:table-cell">Received</TableHead>
+                  <TableHead aria-hidden className="w-0 pr-4" />
                 </TableRow>
               </TableHeader>
               {triageLanes(queue.data).map((lane) => (
                 <TableBody key={lane.urgency}>
                   <LaneHeader lane={lane} />
                   {lane.rows.map((row) => (
-                    <TableRow key={row.id}>
+                    <TableRow key={row.id} className="group relative">
                       <TableCell className="pr-3 pl-4 whitespace-normal sm:pr-2">
+                        {/* The one link in the row, stretched over all of it. */}
                         <Link
                           to={`/messages/${row.id}`}
-                          className="font-medium underline-offset-4 hover:underline"
+                          className="font-medium underline-offset-4 group-hover:underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
                         >
                           {row.patient}
+                          <span className="sr-only">: {row.subject}</span>
                         </Link>
                         <span className="mt-0.5 block truncate text-muted-foreground md:hidden">
                           {row.subject}
@@ -129,8 +132,14 @@ export function QueuePage() {
                       <TableCell className="hidden sm:table-cell">
                         <ReplyState row={row} />
                       </TableCell>
-                      <TableCell className="hidden pr-4 text-muted-foreground sm:table-cell">
+                      <TableCell className="hidden text-muted-foreground sm:table-cell">
                         {formatDateTime(row.sentAt)}
+                      </TableCell>
+                      <TableCell aria-hidden className="pr-4 pl-0 text-right">
+                        <span className="inline-flex items-center gap-0.5 text-sm text-muted-foreground group-hover:text-primary">
+                          <span className="hidden sm:inline">Open</span>
+                          <ChevronRightIcon className="size-4" />
+                        </span>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -154,7 +163,7 @@ function LaneHeader({ lane }: { lane: Lane }) {
     <TableRow className={cn("hover:bg-transparent", look.tint)}>
       <th
         scope="rowgroup"
-        colSpan={5}
+        colSpan={6}
         className="border-t px-4 pt-3 pb-2 text-left font-normal whitespace-normal"
       >
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">

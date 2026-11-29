@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -79,5 +79,21 @@ describe("QueuePage", () => {
     render(wrap(<QueuePage />))
     const line = await screen.findByText(/red flag$/, { selector: "span" })
     expect(line.closest("p")).toHaveTextContent("1 red flag1 ready to review1 blocked by a check")
+  })
+
+  it("makes each whole row one link to its message, named by the patient and subject", async () => {
+    answer({ "/api/queue": [200, queue], "/api/me": [200, clinician] })
+    render(wrap(<QueuePage />))
+    const rows = (await screen.findAllByRole("row")).filter(
+      (r) => within(r).queryAllByRole("link").length > 0
+    )
+    expect(rows).toHaveLength(3)
+    for (const r of rows) expect(within(r).getAllByRole("link")).toHaveLength(1)
+    const maria = screen.getByRole("link", { name: /Maria Delgado/ })
+    expect(maria).toHaveAttribute("href", "/messages/m1")
+    expect(maria).toHaveAccessibleName("Maria Delgado: Metformin refill")
+    // The link stretches over its row, which shows it can be opened.
+    expect(maria.closest("tr")).toHaveClass("relative")
+    expect(within(maria.closest("tr")!).getByText("Open")).toBeInTheDocument()
   })
 })
