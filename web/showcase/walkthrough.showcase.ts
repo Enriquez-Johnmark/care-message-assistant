@@ -54,14 +54,17 @@ test("walkthrough", async ({ browser }, testInfo) => {
     page,
     "Before any model sees a message, code looks for red flags: chest pain, trouble breathing, stroke signs, thoughts of suicide."
   )
-  await pointAt(page, page.getByText("Urgent reply ready").filter({ visible: true }).first())
+  await pointAt(
+    page,
+    page.getByText("Clinic’s urgent reply ready").filter({ visible: true }).first()
+  )
   await say(page, "Those go to the top, and never reach the model.", 3500)
   await shot(page, "desktop-1-inbox")
 
   await say(page, "The clinician logs in with an emailed link.", 3000)
   await context.clearCookies()
   await logIn(page, CLINICIAN)
-  await open(page, /.+/, "Urgent reply ready")
+  await open(page, /.+/, "Clinic’s urgent reply ready")
   await page.getByText("Red flag: this may be an emergency").waitFor()
   await say(
     page,

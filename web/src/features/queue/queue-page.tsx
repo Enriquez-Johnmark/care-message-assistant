@@ -21,17 +21,19 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { formatDateTime } from "@/lib/dates"
-import { typeLabel, urgencyLabel } from "@/lib/labels"
+import { urgencyLabel } from "@/lib/labels"
 import { cn } from "@/lib/utils"
 import { triageLanes, type Lane } from "@/features/queue/lanes"
 import { useFetch, useQueue } from "@/features/queue/queries"
+import { laneLine, replyState, rowType, summary, type Tone } from "@/features/queue/words"
 import { useDemo } from "@/features/demo/queries"
 import { TryMessage } from "@/features/demo/try-message"
 import { TryThis } from "@/features/demo/try-this"
 
 /** The care team's inbox (B3) in triage lanes: red flags first, each with
- *  the rule that caught it, then messages to look at today, then the rest,
- *  oldest first (the API's order). */
+ *  the rule that caught it, then messages to answer today, then the rest,
+ *  oldest first (the API's order). Each lane opens with its name, count and
+ *  what it means; a line above the table counts where the replies stand. */
 export function QueuePage() {
   const queue = useQueue()
   const me = useMe()
@@ -84,82 +86,115 @@ export function QueuePage() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="overflow-hidden rounded-lg border bg-card">
-          <Table containerClassName="px-0">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-0 px-3">Priority</TableHead>
-                <TableHead>Patient</TableHead>
-                <TableHead className="hidden md:table-cell">Message</TableHead>
-                <TableHead className="hidden xl:table-cell">Type</TableHead>
-                <TableHead className="hidden sm:table-cell">Reply</TableHead>
-                <TableHead className="hidden pr-4 sm:table-cell">Sent</TableHead>
-              </TableRow>
-            </TableHeader>
-            {triageLanes(queue.data).map((lane) => (
-              <TableBody key={lane.urgency} className="border-t-2 first-of-type:border-t-0">
-                {lane.rows.map((row, index) => (
-                  <TableRow key={row.id}>
-                    {index === 0 ? <LaneHeader lane={lane} /> : null}
-                    <TableCell className="pr-3 whitespace-normal sm:pr-2">
-                      <Link
-                        to={`/messages/${row.id}`}
-                        className="font-medium underline-offset-4 hover:underline"
-                      >
-                        {row.patient}
-                      </Link>
-                      <span className="mt-0.5 block truncate text-muted-foreground md:hidden">
-                        {row.subject}
-                      </span>
-                      <FlagRule row={row} className="md:hidden" />
-                      <span className="mt-1 block sm:hidden">
+        <>
+          <Summary rows={queue.data} />
+          <div className="overflow-hidden rounded-lg border bg-card">
+            <Table containerClassName="px-0">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="pl-4">Patient</TableHead>
+                  <TableHead className="hidden md:table-cell">Message</TableHead>
+                  <TableHead className="hidden xl:table-cell">Type</TableHead>
+                  <TableHead className="hidden sm:table-cell">Reply</TableHead>
+                  <TableHead className="hidden pr-4 sm:table-cell">Received</TableHead>
+                </TableRow>
+              </TableHeader>
+              {triageLanes(queue.data).map((lane) => (
+                <TableBody key={lane.urgency}>
+                  <LaneHeader lane={lane} />
+                  {lane.rows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell className="pr-3 pl-4 whitespace-normal sm:pr-2">
+                        <Link
+                          to={`/messages/${row.id}`}
+                          className="font-medium underline-offset-4 hover:underline"
+                        >
+                          {row.patient}
+                        </Link>
+                        <span className="mt-0.5 block truncate text-muted-foreground md:hidden">
+                          {row.subject}
+                        </span>
+                        <FlagRule row={row} className="md:hidden" />
+                        <span className="mt-1 block sm:hidden">
+                          <ReplyState row={row} />
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden max-w-80 md:table-cell">
+                        <span className="block truncate">{row.subject}</span>
+                        <FlagRule row={row} />
+                      </TableCell>
+                      <TableCell className="hidden text-muted-foreground xl:table-cell">
+                        {rowType(row)}
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell">
                         <ReplyState row={row} />
-                      </span>
-                    </TableCell>
-                    <TableCell className="hidden max-w-80 md:table-cell">
-                      <span className="block truncate">{row.subject}</span>
-                      <FlagRule row={row} />
-                    </TableCell>
-                    <TableCell className="hidden text-muted-foreground xl:table-cell">
-                      {typeLabel(row.type)}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <ReplyState row={row} />
-                    </TableCell>
-                    <TableCell className="hidden pr-4 text-muted-foreground sm:table-cell">
-                      {formatDateTime(row.sentAt)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            ))}
-          </Table>
-        </div>
+                      </TableCell>
+                      <TableCell className="hidden pr-4 text-muted-foreground sm:table-cell">
+                        {formatDateTime(row.sentAt)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              ))}
+            </Table>
+          </div>
+        </>
       )}
     </>
   )
 }
 
-/** The lane's name down its first column: a row-group header, so each row
- *  is read with its priority. */
+/** A lane's name, count and meaning, across the table above its rows: a
+ *  row-group header, so each row is read with its priority. */
 function LaneHeader({ lane }: { lane: Lane }) {
   const look = urgencyLook[lane.urgency]
   const Icon = look.icon
   const count = lane.rows.length
   return (
-    <th
-      scope="rowgroup"
-      rowSpan={count}
-      className={cn("border-r px-3 py-2.5 text-left align-top font-normal", look.tint)}
-    >
-      <span className={cn("flex items-center gap-1.5 font-semibold whitespace-nowrap", look.ink)}>
-        <Icon aria-hidden className="size-3.5 shrink-0" />
-        {urgencyLabel(lane.urgency).label}
-      </span>
-      <span className="mt-0.5 block text-xs whitespace-nowrap text-muted-foreground">
-        {count} {count === 1 ? "message" : "messages"}
-      </span>
-    </th>
+    <TableRow className={cn("hover:bg-transparent", look.tint)}>
+      <th
+        scope="rowgroup"
+        colSpan={5}
+        className="border-t px-4 pt-3 pb-2 text-left font-normal whitespace-normal"
+      >
+        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <span className={cn("flex items-center gap-1.5 text-sm font-semibold", look.ink)}>
+            <Icon aria-hidden className="size-3.5 shrink-0 self-center" />
+            <span>
+              {urgencyLabel(lane.urgency).label}
+              <span className="font-normal tabular-nums">
+                {" \u00b7 "}
+                {count} {count === 1 ? "message" : "messages"}
+              </span>
+            </span>
+          </span>{" "}
+          <span className="text-sm text-muted-foreground">{laneLine(lane.urgency)}</span>
+        </span>
+      </th>
+    </TableRow>
+  )
+}
+
+const summaryDot: Record<Tone, string> = {
+  flag: "bg-flag",
+  ready: "bg-primary",
+  blocked: "bg-destructive",
+  neutral: "bg-muted-foreground/50",
+}
+
+/** How many rows stand where, beside the dot their statuses carry. */
+function Summary({ rows }: { rows: QueueRow[] }) {
+  return (
+    <p className="-mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
+      {summary(rows).map(({ tone, count, words }) => (
+        <span key={tone} className="inline-flex items-center gap-2">
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", summaryDot[tone])} />
+          <span>
+            <span className="font-semibold text-foreground tabular-nums">{count}</span> {words}
+          </span>
+        </span>
+      ))}
+    </p>
   )
 }
 
@@ -179,11 +214,6 @@ function FlagRule({ row, className }: { row: QueueRow; className?: string }) {
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 function ReplyState({ row }: { row: QueueRow }) {
-  if (row.redFlags.length > 0) return <Status tone="flag">Urgent reply ready</Status>
-  if (row.draftSource === null) return <Status tone="neutral">Needs a person</Status>
-  return row.draftPassed ? (
-    <Status tone="ready">Ready to review</Status>
-  ) : (
-    <Status tone="blocked">Blocked by a check</Status>
-  )
+  const { tone, words } = replyState(row)
+  return <Status tone={tone}>{words}</Status>
 }

@@ -11,8 +11,11 @@ test("the administrator fetches the portal messages and red flags come first", a
   await logIn(page, admin)
   await page.getByRole("button", { name: "Fetch new messages" }).click()
   await expect(page.getByText(/new messages, \d+ with a red flag/)).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole("row")).toHaveCount(31)
-  await expect(page.getByRole("row").nth(1)).toContainText("Urgent reply ready")
+  const messages = page.getByRole("row").filter({ has: page.getByRole("link") })
+  await expect(messages).toHaveCount(30)
+  await expect(page.getByRole("rowgroup").nth(1)).toContainText("Red flag")
+  await expect(messages.first()).toContainText("Clinic’s urgent reply ready")
+  await expect(messages.first()).toContainText("Kept from Claude")
 })
 
 test("the clinician sees a red flag the model never saw, and approves a draft that passed every check", async ({
@@ -21,7 +24,7 @@ test("the clinician sees a red flag the model never saw, and approves a draft th
   await logIn(page, clinician)
   await page
     .getByRole("row")
-    .filter({ hasText: "Urgent reply ready" })
+    .filter({ hasText: "Clinic’s urgent reply ready" })
     .first()
     .getByRole("link")
     .click()

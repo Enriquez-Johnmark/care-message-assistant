@@ -88,7 +88,7 @@ test("k6 reset demo gives a fresh demo, without the messages the visitor tried",
   expect((await reset).status()).toBe(200)
   await page.waitForURL("**/login")
   await logInWith(page, CLINICIAN)
-  await expect(page.getByRole("row")).toHaveCount(31)
+  await expect(page.getByRole("row").filter({ has: page.getByRole("link") })).toHaveCount(30)
   await expect(page.getByRole("row").filter({ hasText: "Metformin refill" })).toHaveCount(0)
 })
 
