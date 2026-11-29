@@ -53,6 +53,8 @@ test("k4 a tried message with chest pain is caught in code, and a routine one is
   await page.goto("/login")
   await logInWith(page, CLINICIAN)
 
+  // The inbox comes first; trying a message opens from the header.
+  await page.getByRole("button", { name: "Try a patient message" }).click()
   await page.getByRole("button", { name: "Chest pain (a red flag)" }).click()
   await expect(page.getByText(/Red flag caught in code: chest pain/)).toBeVisible()
   await expect(page.getByText(/No model was asked anything/)).toBeVisible()
@@ -60,6 +62,7 @@ test("k4 a tried message with chest pain is caught in code, and a routine one is
   await expect(page.getByText("Red flag: this may be an emergency")).toBeVisible()
 
   await page.getByRole("link", { name: "Inbox" }).first().click()
+  await page.getByRole("button", { name: "Try a patient message" }).click()
   await page.getByRole("button", { name: "A refill" }).click()
   await expect(page.getByText(/and it passed every check/)).toBeVisible({ timeout: 60_000 })
   await page.getByRole("link", { name: "Open the message" }).click()

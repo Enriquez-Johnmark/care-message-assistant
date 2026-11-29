@@ -9,56 +9,73 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { useTry, useTryOptions } from "@/features/demo/queries"
 import { triedWords } from "@/features/demo/words"
 
-/** "Try a patient message" (K4), on the inbox in demo mode: an example in
- *  one click, or the visitor's own words as a made-up patient. The API puts
- *  it on the FHIR server and takes it in like any fetched message, so a red
- *  flag is caught in code before any model, and anything else goes to Claude. */
+/** "Try a patient message" (K4), on the inbox in demo mode: a button in
+ *  its header that opens a sheet, so the inbox stays the first thing on the
+ *  page. In it, an example in one click, or the visitor's own words as a
+ *  made-up patient. The API puts it on the FHIR server and takes it in like
+ *  any fetched message, so a red flag is caught in code before any model,
+ *  and anything else goes to Claude. */
 export function TryMessage() {
   const options = useTryOptions(true)
   const send = useTry()
   if (!options.data) return null
   return (
-    <section
-      aria-labelledby="try-heading"
-      className="flex flex-col gap-3 rounded-lg border border-dashed border-primary/40 bg-card px-4 py-3.5"
-    >
-      <div className="flex flex-col gap-1">
-        <h2 id="try-heading" className="text-base font-semibold">
-          Try a patient message (demo only)
-        </h2>
-        <p className="max-w-[75ch] text-sm text-muted-foreground">
-          Send a message as a made-up patient. It goes onto the clinic&rsquo;s FHIR server and is
-          taken in like any portal message: red flags are caught in code before any model sees it;
-          anything else is sorted and drafted by Claude, then checked.
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">Examples:</span>
-        {options.data.examples.map((example) => (
-          <Button
-            key={example.label}
-            variant="outline"
-            size="sm"
-            disabled={send.isPending}
-            onClick={() => send.mutate(example)}
-          >
-            {example.label}
-          </Button>
-        ))}
-      </div>
-      <OwnWords options={options.data} sending={send.isPending} onSend={(m) => send.mutate(m)} />
-      {send.isPending ? (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner /> Taking it in&hellip;
-        </p>
-      ) : null}
-      {send.isError ? <SaveError error={send.error} /> : null}
-      {send.isSuccess ? <Result tried={send.data} /> : null}
-    </section>
+    <Sheet>
+      <SheetTrigger render={<Button variant="outline" />}>
+        <SendIcon data-icon="inline-start" />
+        Try a patient message
+      </SheetTrigger>
+      <SheetContent className="w-full overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        <SheetHeader className="pr-12">
+          <SheetTitle className="font-semibold">Try a patient message</SheetTitle>
+          <SheetDescription>
+            Demo only. Send a message as a made-up patient. It goes onto the clinic&rsquo;s FHIR
+            server and is taken in like any portal message: red flags are caught in code before any
+            model sees it; anything else is sorted and drafted by Claude, then checked.
+          </SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-col gap-4 px-4 pb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">Examples:</span>
+            {options.data.examples.map((example) => (
+              <Button
+                key={example.label}
+                variant="outline"
+                size="sm"
+                disabled={send.isPending}
+                onClick={() => send.mutate(example)}
+              >
+                {example.label}
+              </Button>
+            ))}
+          </div>
+          <OwnWords
+            options={options.data}
+            sending={send.isPending}
+            onSend={(m) => send.mutate(m)}
+          />
+          {send.isPending ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Spinner /> Taking it in&hellip;
+            </p>
+          ) : null}
+          {send.isError ? <SaveError error={send.error} /> : null}
+          {send.isSuccess ? <Result tried={send.data} /> : null}
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -80,7 +97,7 @@ function OwnWords({
         Or write your own
       </summary>
       <form
-        className="mt-3 grid gap-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
+        className="mt-3 grid gap-3"
         onSubmit={(event) => {
           event.preventDefault()
           onSend({ patient, subject, text })
@@ -115,7 +132,7 @@ function OwnWords({
             onChange={(e) => setSubject(e.target.value)}
           />
         </div>
-        <div className="flex flex-col gap-1.5 md:col-span-2">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="try-text" className="text-sm font-medium">
             Message
           </label>
@@ -132,7 +149,7 @@ function OwnWords({
             Made-up words only: no real person&rsquo;s details.
           </p>
         </div>
-        <div className="md:col-span-2">
+        <div>
           <Button type="submit" disabled={sending}>
             <SendIcon data-icon="inline-start" />
             Send as the patient

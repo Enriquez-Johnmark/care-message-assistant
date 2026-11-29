@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import { MemoryRouter } from "react-router"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { QueueRow } from "@/api/types"
+import type { Demo, QueueRow, TryOptions } from "@/api/types"
 import { QueuePage } from "@/features/queue/queue-page"
 
 function wrap(children: ReactNode) {
@@ -96,4 +97,47 @@ describe("QueuePage", () => {
     expect(maria.closest("tr")).toHaveClass("relative")
     expect(within(maria.closest("tr")!).getByText("Open")).toBeInTheDocument()
   })
+
+  it("k4 keeps the inbox first, with Try a patient message a button in the header that opens it", async () => {
+    answer({
+      "/api/queue": [200, queue],
+      "/api/me": [200, clinician],
+      "/api/demo": [200, demo],
+      "/api/demo/try": [200, tryOptions],
+    })
+    render(wrap(<QueuePage />))
+    const open = await screen.findByRole("button", { name: "Try a patient message" })
+    expect(screen.queryByRole("button", { name: "Chest pain (a red flag)" })).toBeNull()
+    // Nothing stands between the header and the inbox but the count line.
+    const table = screen.getByRole("table")
+    expect(open.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(open)
+    const sheet = await screen.findByRole("dialog", { name: "Try a patient message" })
+    expect(within(sheet).getByRole("button", { name: "Chest pain (a red flag)" })).toBeVisible()
+  })
+
+  it("has no Try a patient message outside demo mode", async () => {
+    answer({ "/api/queue": [200, queue], "/api/me": [200, clinician] })
+    render(wrap(<QueuePage />))
+    await screen.findAllByRole("rowheader")
+    expect(screen.queryByRole("button", { name: "Try a patient message" })).toBeNull()
+  })
 })
+
+const demo: Demo = {
+  accounts: [],
+  password: "made-up-data",
+  live: false,
+  liveCallsToday: 0,
+  dailyModelCalls: 200,
+  lastResetAt: null,
+  nextResetAt: "2026-11-29T00:10:00.000Z",
+  cooldownMinutes: 10,
+}
+
+const tryOptions: TryOptions = {
+  patients: [{ fhirId: "p1", name: "Maria Delgado" }],
+  examples: [
+    { label: "Chest pain (a red flag)", patient: "p1", subject: "Chest", text: "My chest hurts" },
+  ],
+}

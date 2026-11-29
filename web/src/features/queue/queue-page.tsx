@@ -58,9 +58,9 @@ export function QueuePage() {
             Fetch new messages
           </Button>
         ) : null}
+        {inDemo ? <TryMessage /> : null}
       </PageHeader>
       {inDemo && me.data?.who === "staff" ? <TryThis role={me.data.role} /> : null}
-      {inDemo ? <TryMessage /> : null}
       {fetch.isError ? <SaveError error={fetch.error} /> : null}
       {fetch.isSuccess ? (
         <p role="status" className="text-sm text-muted-foreground">
