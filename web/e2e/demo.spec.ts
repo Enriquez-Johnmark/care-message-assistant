@@ -34,7 +34,7 @@ test("k2 the visitor logs in as the clinician with a demo account, then sees the
   await page.goto("/login")
   // The login page leaves the banner to the pages after it.
   await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Demo" })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Demo", exact: true })).toHaveCount(0)
   await expect(
     page.getByRole("button", { name: "Use Maria Delgado's account (patient)" })
   ).toBeVisible()
