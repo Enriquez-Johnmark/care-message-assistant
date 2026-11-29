@@ -23,6 +23,17 @@ export function useDemo() {
   })
 }
 
+/** Logs in to the demo with a demo account's email and the demo password
+ *  (K2), then loads the app afresh as that person. The API refuses any
+ *  other pair (K9). */
+export function useDemoLogin() {
+  return useMutation({
+    mutationFn: (account: { email: string; password: string }) =>
+      api<{ who: "staff" | "patient" }>("POST", "/api/demo/login", account),
+    onSuccess: ({ who }) => location.assign(who === "patient" ? "/portal" : "/"),
+  })
+}
+
 /** Enters a demo account, then loads the app afresh as that person: nothing
  *  read as the last one is kept, or asked for again with the new session. */
 export function useEnter() {

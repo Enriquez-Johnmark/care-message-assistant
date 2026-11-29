@@ -5,6 +5,7 @@ import { liveWords, triedWords } from "@/features/demo/words"
 
 const demo = (over: Partial<Demo>): Demo => ({
   accounts: [],
+  password: "made-up-data",
   live: true,
   liveCallsToday: 3,
   dailyModelCalls: 200,

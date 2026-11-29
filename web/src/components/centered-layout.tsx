@@ -1,18 +1,26 @@
 import type { ReactNode } from "react"
 
 import { Logo } from "@/components/logo"
-import { DemoBanner } from "@/features/demo/demo-banner"
+import { cn } from "@/lib/utils"
 
 /** A centred column on the slate-blue of the rail, under the logo: the login
- *  pages. */
-export function CenteredLayout({ children }: { children: ReactNode }) {
+ *  pages. The demo banner stays off them; it belongs to the pages after
+ *  logging in. A `wide` column holds the demo's form and its accounts. */
+export function CenteredLayout({
+  children,
+  width = "narrow",
+}: {
+  children: ReactNode
+  width?: "narrow" | "wide"
+}) {
   return (
-    <div className="flex min-h-svh flex-col bg-sidebar">
-      <DemoBanner />
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4 text-sidebar-foreground">
-        <Logo inverse className="text-lg" />
-        <div className="w-full max-w-sm text-foreground">{children}</div>
-      </div>
+    <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar px-4 py-10 text-sidebar-foreground">
+      <Logo inverse className="text-lg" />
+      <main
+        className={cn("w-full text-foreground", width === "wide" ? "max-w-[27rem]" : "max-w-sm")}
+      >
+        {children}
+      </main>
     </div>
   )
 }

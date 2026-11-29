@@ -108,8 +108,18 @@ export interface Fetched {
 
 export type DemoAccount = Role | "patient"
 
+/** A demo account, as the login page lists it (K2). */
+export interface DemoAccountView {
+  as: DemoAccount
+  name: string
+  role: string
+  email: string
+}
+
 export interface Demo {
-  accounts: { as: DemoAccount; name: string }[]
+  accounts: DemoAccountView[]
+  /** Every demo account's password, shown to everyone: it opens made-up data. */
+  password: string
   live: boolean
   liveCallsToday: number
   dailyModelCalls: number

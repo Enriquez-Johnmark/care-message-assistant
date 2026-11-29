@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { CenteredLayout } from "@/components/centered-layout"
 import { Skeleton } from "@/components/ui/skeleton"
-import { DemoAccounts } from "@/features/demo/demo-accounts"
+import { DemoLogin } from "@/features/demo/demo-login"
 import { useDemo } from "@/features/demo/queries"
 
 const schema = z.object({
@@ -22,7 +22,7 @@ const schema = z.object({
 type LoginRequest = z.infer<typeof schema>
 
 /** H1: asking for a login link, for the care team and patients alike. The answer is the same whether or not
- *  the address has an account. */
+ *  the address has an account. In demo mode, the demo accounts' email and password instead (K2). */
 export function LoginPage() {
   const demo = useDemo()
   if (demo.isPending)
@@ -33,8 +33,8 @@ export function LoginPage() {
     )
   if (demo.data)
     return (
-      <CenteredLayout>
-        <DemoAccounts demo={demo.data} />
+      <CenteredLayout width="wide">
+        <DemoLogin demo={demo.data} />
       </CenteredLayout>
     )
   return <EmailLogin />
