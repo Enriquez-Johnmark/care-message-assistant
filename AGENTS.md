@@ -15,7 +15,7 @@ Each gate needs the owner's explicit "yes"; an approval for one phase never carr
 | 3. Spec & acceptance criteria | done, approved 2026-11-11 under the standing approval (`docs/product/spec.md`, 37 criteria) |
 | 4. Architecture | done, approved 2026-11-11 under the standing approval (`docs/architecture.md`) |
 | 5. Build | done (2026-11-11), approved 2026-11-11: M1–M7, all 37 criteria proven (`docs/evidence/m6.html`, `docs/showcase/`) |
-| 6. Public live demo | done (2026-11-28), approved 2026-11-28: M8 (demo mode, trying a patient message, live Claude with a daily cap, reset), all 45 criteria proven (`docs/evidence/m8.html`); deployment is a separate task |
+| 6. Public live demo | done (2026-11-28), approved 2026-11-28: M8 (demo mode, trying a patient message, live Claude with a daily cap, reset; email-and-password demo accounts, 2026-11-29), all 46 criteria proven (`docs/evidence/m8.html`); deployment is a separate task |
 
 ## Owner decisions
 
